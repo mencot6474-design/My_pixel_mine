@@ -123,19 +123,19 @@ export function buildTowerRuinedSkyscrapers(ctx: TowerSkyscrapersCtx): void {
     const baseH = Math.min(3.2, b.h * 0.24);
     const bodyMat = bIdx % 2 === 0 ? skyscraperMat : skyscraperAltMat;
 
-    // Ground Plinth Base
+    // Ground Plinth Base (distant off-frustum skyline: receive-only, skip shadow-map cast pass)
     const plinth = new THREE.Mesh(
       createExtrudedChamferSlab(b.w + 0.55, baseH, b.d + 0.55, 0.25, 0.04),
       concreteDarkMat
     );
-    enableShadows(plinth, true, true);
+    enableShadows(plinth, false, true);
     bGroup.add(plinth);
 
     // Main Tower Shaft
     const mainH = b.h - baseH;
     const shaft = new THREE.Mesh(new THREE.BoxGeometry(b.w, mainH, b.d), bodyMat);
     shaft.position.y = baseH + mainH * 0.5;
-    enableShadows(shaft, true, true);
+    enableShadows(shaft, false, true);
     bGroup.add(shaft);
 
     // Roof Details: Ruined Collapsed Slab & Rubble OR Mechanical Penthouse + Ventilation Pipes
@@ -295,17 +295,15 @@ export function buildTowerRuinedSkyscrapers(ctx: TowerSkyscrapersCtx): void {
     roughness: 0.16,
     metalness: 0.82,
   });
-  const litWarmMat = new THREE.MeshStandardMaterial({
+  const litWarmMat = new THREE.MeshLambertMaterial({
     color: 0xfde68a,
     emissive: 0xd97706,
     emissiveIntensity: 0.45,
-    roughness: 0.35,
   });
-  const litCoolMat = new THREE.MeshStandardMaterial({
+  const litCoolMat = new THREE.MeshLambertMaterial({
     color: 0xbae6fd,
     emissive: 0x0284c7,
     emissiveIntensity: 0.38,
-    roughness: 0.35,
   });
   const brokenVoidMat = new THREE.MeshBasicMaterial({
     color: 0x02040a,

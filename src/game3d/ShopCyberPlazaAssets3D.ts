@@ -261,8 +261,8 @@ export function buildPlazaGemTowerSkyscraper(ctx: PlazaTowerBuildContext): THREE
     });
     crystal.position.y = 2.58;
 
-    enableShadows(plinth);
-    enableShadows(shaft);
+    enableShadows(plinth, false, true);
+    enableShadows(shaft, false, true);
     ob.add(plinth, shaft, obRing, crystal);
     towerGroup.add(ob);
   }
@@ -276,7 +276,7 @@ export function buildPlazaGemTowerSkyscraper(ctx: PlazaTowerBuildContext): THREE
   tier1BasePlinth.position.y = -0.02;
   const tier1BaseTrim = new THREE.Mesh(createChamferSlabGeometry(3.8, 0.05, 3.4, 0.68, 0.01), gunmetalMat);
   tier1BaseTrim.position.y = 0.18;
-  enableShadows(tier1BasePlinth);
+  enableShadows(tier1BasePlinth, false, true);
   centralTower.add(tier1BasePlinth, tier1BaseTrim);
 
   const tier1 = new THREE.Mesh(createChamferSlabGeometry(3.55, 4.1, 3.25, 0.65, 0.04), towerPanelMat);
@@ -303,7 +303,7 @@ export function buildPlazaGemTowerSkyscraper(ctx: PlazaTowerBuildContext): THREE
     t1Strip.position.set(rx * 1.05, 0.16, rz * 1.05);
     const t1Cap = new THREE.Mesh(createChamferSlabGeometry(0.34, 0.14, 0.34, 0.07, 0.012), brushedSteelMat);
     t1Cap.position.set(rx, 4.15, rz);
-    enableShadows(t1Rib);
+    enableShadows(t1Rib, false, true);
     centralTower.add(t1Rib, t1Strip, t1Cap);
   }
   for (const [rx, rz] of [
@@ -319,7 +319,7 @@ export function buildPlazaGemTowerSkyscraper(ctx: PlazaTowerBuildContext): THREE
       rx < 0 ? cyanNeonMat : violetNeonMat
     );
     t2Strip.position.set(rx * 1.05, 4.2, rz * 1.05);
-    enableShadows(t2Rib);
+    enableShadows(t2Rib, false, true);
     centralTower.add(t2Rib, t2Strip);
   }
 
@@ -372,10 +372,10 @@ export function buildPlazaGemTowerSkyscraper(ctx: PlazaTowerBuildContext): THREE
     centralTower.add(atriumPillar);
   }
 
-  enableShadows(midCollar);
-  enableShadows(tier2Belt);
-  enableShadows(upperCollar);
-  enableShadows(atriumFrame);
+  enableShadows(midCollar, false, true);
+  enableShadows(tier2Belt, false, true);
+  enableShadows(upperCollar, false, true);
+  enableShadows(atriumFrame, false, true);
   centralTower.add(
     midCollar,
     midCollarBelt,
@@ -539,9 +539,9 @@ export function buildPlazaGemTowerSkyscraper(ctx: PlazaTowerBuildContext): THREE
     towerPortalCircle.add(bollard, cap);
   }
 
-  enableShadows(tier1);
-  enableShadows(tier2);
-  enableShadows(tier3);
+  enableShadows(tier1, false, true);
+  enableShadows(tier2, false, true);
+  enableShadows(tier3, false, true);
   enableShadows(portalArch);
   centralTower.add(tier1, tier2, tier3, spireCap, crownHalo, portalArch, portalCore, towerPortalCircle);
 
@@ -552,7 +552,7 @@ export function buildPlazaGemTowerSkyscraper(ctx: PlazaTowerBuildContext): THREE
 
     const wingBasePlinth = new THREE.Mesh(createChamferSlabGeometry(1.74, 0.22, 1.74, 0.28, 0.02), gunmetalMat);
     wingBasePlinth.position.y = -0.02;
-    enableShadows(wingBasePlinth);
+    enableShadows(wingBasePlinth, false, true);
 
     const wingLower = new THREE.Mesh(createChamferSlabGeometry(1.6, 3.85, 1.6, 0.26, 0.025), containerDarkMat);
     const wingMidCollar = new THREE.Mesh(createChamferSlabGeometry(1.74, 0.22, 1.74, 0.28, 0.02), gunmetalMat);
@@ -595,14 +595,14 @@ export function buildPlazaGemTowerSkyscraper(ctx: PlazaTowerBuildContext): THREE
         tx < 0 ? cyanNeonMat : violetNeonMat
       );
       bridgeGlow.position.set(tx < 0 ? 1.02 : -1.02, by + 0.11, 0.46);
-      enableShadows(bridge);
+      enableShadows(bridge, false, true);
       wing.add(bridge, bridgeGlow);
     }
 
-    enableShadows(wingLower);
-    enableShadows(wingUpper);
-    enableShadows(wingCrown);
-    enableShadows(wingMidCollar);
+    enableShadows(wingLower, false, true);
+    enableShadows(wingUpper, false, true);
+    enableShadows(wingCrown, false, true);
+    enableShadows(wingMidCollar, false, true);
     wing.add(wingBasePlinth, wingLower, wingMidCollar, wingMidGlow, wingUpper, wingCrown, wingNeonEdge, holoBanner, wingFinial);
     towerGroup.add(wing);
   }

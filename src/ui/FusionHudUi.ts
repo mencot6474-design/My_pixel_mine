@@ -72,7 +72,7 @@ export class FusionHudUi {
     const readyFusions = this.state.getReadyFusionCount();
     const prism = getChibiById('prism-seraph');
     const fusionPreviewHtml = prism
-      ? `<img src="${assetUrl(prism.poses.pose)}" alt="Chibi Fusion" class="w-[68px] h-[68px] object-contain drop-shadow-[0_4px_12px_rgba(250,204,21,0.45)]" draggable="false" />`
+      ? `<img src="${assetUrl(prism.poses.pose)}" alt="Chibi Fusion" class="w-[68px] h-[68px] object-contain" draggable="false" />`
       : FUSION_GATE_ICON_SVG;
 
     const bodyHtml = `

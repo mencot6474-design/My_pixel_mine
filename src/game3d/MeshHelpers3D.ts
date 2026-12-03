@@ -20,16 +20,33 @@ export function getActiveTextureAnisotropy(): number {
   return activeTextureAnisotropy;
 }
 
+export function isMobileTouchDevice(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    Boolean(window.matchMedia?.('(pointer: coarse)').matches || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent))
+  );
+}
+
 /**
- * Configures crisp HD Mip-0 billboard/sprite texture filtering with mipmaps disabled
- * so 2D Chibi and Ore sprites always sample 100% native resolution without dropping to half-res mip levels.
+ * Configures crisp HD Mip-0 billboard/sprite texture filtering on desktop,
+ * and mipmapped LinearMipmapLinearFilter on mobile touch GPUs to cut texture cache thrashing.
  */
-export function applySharpSpriteTexture<T extends THREE.Texture>(tex: T, pixelArt = false): T {
-  tex.generateMipmaps = false;
+export function applySharpSpriteTexture<T extends THREE.Texture>(
+  tex: T,
+  pixelArt = false,
+  mobileTouch = isMobileTouchDevice()
+): T {
   if (pixelArt) {
+    tex.generateMipmaps = false;
     tex.magFilter = THREE.NearestFilter;
     tex.minFilter = THREE.NearestFilter;
+  } else if (mobileTouch) {
+    tex.generateMipmaps = true;
+    tex.magFilter = THREE.LinearFilter;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.anisotropy = 1;
   } else {
+    tex.generateMipmaps = false;
     tex.magFilter = THREE.LinearFilter;
     tex.minFilter = THREE.LinearFilter;
     tex.anisotropy = activeTextureAnisotropy;

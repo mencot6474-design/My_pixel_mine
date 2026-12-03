@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { assetUrl } from '../game/AssetUrl';
 import type { ChibiAnimState, ChibiDef, ChibiRarity } from './ChibiCatalog';
-import { buildApexBackAttachment } from './ChibiBackApexBuilders3D';
-import { buildFusionOrTierBackAttachment } from './ChibiBackFusionTierBuilders3D';
-import { applySharpSpriteTexture } from './MeshHelpers3D';
+import { createAbyssalGreatswordGeometry, createEnergyWeaponMaterial } from './MeshFx3D';
+import { applySharpSpriteTexture, isMobileTouchDevice } from './MeshHelpers3D';
+import { createLeviathanHydroFinGeometry } from './skills/abyssalLeviathanSkillVfx3D';
 
 export interface RoninFanKatanaSlot {
   mesh: THREE.Mesh;
@@ -37,10 +37,10 @@ export interface ChibiBackAttachmentHandle {
 export function createChibiBackAttachments(
   defId: string,
   spriteHeight: number,
-  spritePivot: THREE.Group,
+  _spritePivot: THREE.Group,
   blitzHeroPivot: THREE.Group,
-  rarity?: ChibiRarity,
-  accentColor?: string
+  _rarity?: ChibiRarity,
+  _accentColor?: string
 ): ChibiBackAttachmentHandle {
   const handle: ChibiBackAttachmentHandle = {
     omegaAuraGroup: null,
@@ -60,155 +60,32 @@ export function createChibiBackAttachments(
     tierRarity: null,
   };
 
-  if (!buildApexBackAttachment(handle, defId, spriteHeight, spritePivot, blitzHeroPivot)) {
-    buildFusionOrTierBackAttachment(handle, defId, spriteHeight, spritePivot, rarity, accentColor);
-  }
-
-  if (handle.omegaAuraGroup) {
-    handle.omegaAuraGroup.name = 'chibiBackAttachmentGroup';
+  if (defId === 'obsidian-sovereign') {
+    handle.omegaHandPivot = new THREE.Group();
+    handle.omegaHandPivot.position.set(0.22, spriteHeight * 0.52, 0.16);
+    handle.omegaHandWeaponMat = createEnergyWeaponMaterial();
+    handle.omegaHandWeaponMat.uniforms.uColor.value.set('#64748b');
+    handle.omegaHandWeaponMat.uniforms.uCoreColor.value.set('#ffffff');
+    handle.omegaHandWeaponGeo = createAbyssalGreatswordGeometry();
+    handle.omegaHandWeaponMesh = new THREE.Mesh(handle.omegaHandWeaponGeo, handle.omegaHandWeaponMat);
+    handle.omegaHandPivot.add(handle.omegaHandWeaponMesh);
+    handle.omegaHandPivot.visible = false;
+    blitzHeroPivot.add(handle.omegaHandPivot);
+  } else if (defId === 'abyssal-leviathan') {
+    handle.omegaHandPivot = new THREE.Group();
+    handle.omegaHandPivot.position.set(0.22, spriteHeight * 0.52, 0.16);
+    handle.omegaHandWeaponMat = createEnergyWeaponMaterial();
+    handle.omegaHandWeaponMat.uniforms.uColor.value.set('#06b6d4');
+    handle.omegaHandWeaponMat.uniforms.uCoreColor.value.set('#ecfeff');
+    handle.omegaHandWeaponGeo = createLeviathanHydroFinGeometry();
+    handle.omegaHandWeaponMesh = new THREE.Mesh(handle.omegaHandWeaponGeo, handle.omegaHandWeaponMat);
+    handle.omegaHandWeaponMesh.scale.setScalar(1.08);
+    handle.omegaHandPivot.add(handle.omegaHandWeaponMesh);
+    handle.omegaHandPivot.visible = false;
+    blitzHeroPivot.add(handle.omegaHandPivot);
   }
 
   return handle;
-}
-
-export function updateChibiBackAttachmentGroup(
-  handle: ChibiBackAttachmentHandle,
-  defId: string,
-  elapsed: number,
-  opacity: number
-): void {
-  if (handle.omegaAuraMat) {
-    handle.omegaAuraMat.uniforms.uTime.value = elapsed;
-    handle.omegaAuraMat.uniforms.uOpacity.value = opacity;
-  }
-  for (let i = 0; i < handle.twinCustomMats.length; i++) {
-    handle.twinCustomMats[i].uniforms.uTime.value = elapsed;
-    handle.twinCustomMats[i].uniforms.uOpacity.value = opacity;
-  }
-  if (handle.roninFanKatanas.length > 0) {
-    const isCheshire = defId === 'glitch-cheshire' || defId === 'null-singularity';
-    const isMonochrome = defId === 'monochrome-saint';
-    const isObsidianMonolith = defId === 'obsidian-sovereign' || defId === 'void-asura';
-    const isLeviathanTide = defId === 'abyssal-leviathan';
-    const isAureliaNoctis = defId === 'gilded-chain-noble';
-    const isScarletArcana = defId === 'crimson-tarot-witch';
-    const isEpicTier = handle.tierRarity === 'epic';
-    const isSecretTier = handle.tierRarity === 'secret';
-    const isRareTier = handle.tierRarity === 'rare';
-    const isCommonTier = handle.tierRarity === 'common';
-    for (let k = 0; k < handle.roninFanKatanas.length; k++) {
-      const slot = handle.roninFanKatanas[k];
-      const hover = Math.sin(elapsed * (isCommonTier ? 1.9 : isAureliaNoctis ? 3.2 : isLeviathanTide ? 2.2 : 2.4) + slot.phase);
-      const expand = Math.sin(elapsed * (isAureliaNoctis ? 2.6 : 1.8) + slot.phase) * (isCommonTier ? 0.018 : isAureliaNoctis ? 0.14 : isLeviathanTide ? 0.044 : 0.032);
-      const glitchJump =
-        isCheshire && Math.sin(elapsed * 19.0 + k * 2.7) > 0.86
-          ? (k % 2 === 0 ? 1 : -1) * 0.042
-          : 0;
-      const epicSnap =
-        isEpicTier && Math.sin(elapsed * 22.0 + k * 2.3) > 0.90
-          ? (k % 2 === 0 ? 1 : -1) * 0.026
-          : 0;
-      const monolithTremor =
-        isObsidianMonolith || isSecretTier
-          ? Math.sin(elapsed * 26.0 + k * 3.1) * 0.007
-          : 0;
-      slot.mesh.position.set(
-        slot.baseX + slot.outX * expand + glitchJump + epicSnap + monolithTremor,
-        slot.baseY + hover * (isAureliaNoctis ? 0.12 : isObsidianMonolith ? 0.068 : isLeviathanTide ? 0.056 : isCommonTier ? 0.024 : 0.044) + slot.outY * expand,
-        slot.baseZ
-      );
-      slot.mesh.rotation.z = isMonochrome
-        ? Math.sin(elapsed * 1.4 + slot.phase) * 0.014
-        : slot.baseRotZ + Math.sin(elapsed * (isAureliaNoctis ? 2.8 : 1.6) + slot.phase) * (isCommonTier ? 0.018 : isAureliaNoctis ? 0.18 : isLeviathanTide ? 0.048 : 0.034);
-      if (isRareTier) {
-        slot.mesh.rotation.y = elapsed * (k % 2 === 0 ? 0.85 : -0.85);
-      } else if (isAureliaNoctis) {
-        slot.mesh.rotation.y = Math.sin(elapsed * 2.4 + slot.phase) * 0.28;
-      } else if (isScarletArcana) {
-        slot.mesh.rotation.y = (slot.baseX < 0 ? 0.18 : -0.18) + Math.sin(elapsed * 2.1 + slot.phase) * 0.24;
-      }
-    }
-    if (handle.omegaHaloMesh) {
-      if (defId === 'obsidian-sovereign') {
-        handle.omegaHaloMesh.position.y = 0.14 + Math.sin(elapsed * 2.1) * 0.022;
-        handle.omegaHaloMesh.rotation.z = Math.sin(elapsed * 1.5) * 0.032;
-      } else if (defId === 'abyssal-leviathan') {
-        handle.omegaHaloMesh.position.y = 0.08 + Math.sin(elapsed * 2.0) * 0.024;
-        handle.omegaHaloMesh.rotation.z = elapsed * 0.42;
-      } else if (defId === 'yukikage-twins') {
-        handle.omegaHaloMesh.position.y = 0.26 + Math.sin(elapsed * 2.2) * 0.024;
-        handle.omegaHaloMesh.rotation.set(0, 0, elapsed * 0.55);
-      } else if (defId === 'crimson-clock-marshal') {
-        handle.omegaHaloMesh.position.y = 0.06 + Math.sin(elapsed * 2.0) * 0.022;
-        handle.omegaHaloMesh.rotation.z = Math.sin(elapsed * 1.2) * 0.028;
-      } else if (defId === 'gilded-chain-noble') {
-        handle.omegaHaloMesh.position.y = 0.08 + Math.sin(elapsed * 2.4) * 0.045;
-        handle.omegaHaloMesh.rotation.z = Math.sin(elapsed * 1.6) * 0.14;
-      } else if (defId === 'crimson-tarot-witch') {
-        handle.omegaHaloMesh.position.y = 0.08 + Math.sin(elapsed * 2.1) * 0.035;
-        handle.omegaHaloMesh.rotation.z = Math.sin(elapsed * 1.3) * 0.08;
-      } else if (handle.tierRarity === 'limited') {
-        handle.omegaHaloMesh.position.y = 0.44 + Math.sin(elapsed * 2.0) * 0.026;
-        handle.omegaHaloMesh.rotation.z = Math.sin(elapsed * 1.4) * 0.028;
-      } else {
-        handle.omegaHaloMesh.rotation.z = elapsed * 0.45;
-      }
-    }
-    if ((handle.tierRarity === 'exotic' || defId === 'paradox-twins' || defId === 'chrono-crystallis') && handle.twinGearMeshes.length >= 2) {
-      for (let g = 0; g < handle.twinGearMeshes.length; g++) {
-        if (defId === 'paradox-twins' || defId === 'chrono-crystallis') {
-          handle.twinGearMeshes[g].rotation.z = elapsed * (g % 2 === 0 ? 1 : -1) * (2.6 + g * 0.9);
-        } else {
-          handle.twinGearMeshes[g].position.y = 0.42 + Math.sin(elapsed * 2.6 + g * 1.5) * 0.04;
-          handle.twinGearMeshes[g].rotation.y = elapsed * (g % 2 === 0 ? 1.4 : -1.4);
-        }
-      }
-    }
-  } else if (handle.omegaOrbitKatanas.length > 0) {
-    const isYukikage = defId === 'yukikage-twins';
-    for (let k = 0; k < handle.omegaOrbitKatanas.length; k++) {
-      const ang = elapsed * (isYukikage ? 2.4 : 2.8) + (k / handle.omegaOrbitKatanas.length) * Math.PI * 2;
-      const rad = isYukikage ? 0.86 + Math.sin(elapsed * 5.0 + k) * 0.04 : 0.82;
-      handle.omegaOrbitKatanas[k].position.set(
-        Math.cos(ang) * rad,
-        isYukikage ? 0.04 + Math.sin(ang) * rad * 0.88 : Math.sin(ang) * rad * 0.72,
-        isYukikage ? -0.04 : 0
-      );
-      handle.omegaOrbitKatanas[k].rotation.set(0, 0, ang - Math.PI * 0.5);
-    }
-  } else if (handle.twinWingMeshes.length >= 2) {
-    const isUncommon = handle.tierRarity === 'uncommon';
-    const isMythic = handle.tierRarity === 'mythic';
-    const isLullaby = defId === 'lullaby-twins';
-    const flapSpeed = isUncommon ? 6.0 : isLullaby ? 6.2 : isMythic ? 7.5 : 10.5;
-    const flapAmp = isUncommon ? 0.10 : isLullaby ? 0.16 : isMythic ? 0.14 : 0.18;
-    const flap = Math.sin(elapsed * flapSpeed) * flapAmp;
-    handle.twinWingMeshes[0].rotation.y = -0.14 + flap;
-    handle.twinWingMeshes[1].rotation.y = 0.14 - flap;
-    if (handle.twinWingMeshes.length >= 4) {
-      const subFlap = Math.sin(elapsed * flapSpeed - 0.55) * (flapAmp * 0.8);
-      handle.twinWingMeshes[2].rotation.y = -0.10 + subFlap;
-      handle.twinWingMeshes[3].rotation.y = 0.10 - subFlap;
-    }
-    if (handle.twinWingMeshes.length >= 6) {
-      const thirdFlap = Math.sin(elapsed * flapSpeed - 1.1) * (flapAmp * 0.7);
-      handle.twinWingMeshes[4].rotation.y = -0.08 + thirdFlap;
-      handle.twinWingMeshes[5].rotation.y = 0.08 - thirdFlap;
-    }
-    if (handle.omegaHaloMesh && defId === 'prism-seraph') {
-      handle.omegaHaloMesh.position.y = 0.56 + Math.sin(elapsed * 2.6) * 0.032;
-      handle.omegaHaloMesh.rotation.z = -0.18 + Math.sin(elapsed * 1.8) * 0.045;
-    } else if (handle.omegaHaloMesh && isMythic) {
-      handle.omegaHaloMesh.position.y = 0.42 + Math.sin(elapsed * 2.0) * 0.024;
-      handle.omegaHaloMesh.rotation.z = Math.sin(elapsed * 1.3) * 0.024;
-    }
-  } else if (handle.omegaHaloMesh) {
-    handle.omegaHaloMesh.rotation.z = elapsed * 2.2;
-  } else if (handle.twinGearMeshes.length >= 2) {
-    for (let g = 0; g < handle.twinGearMeshes.length; g++) {
-      handle.twinGearMeshes[g].rotation.z = elapsed * (g % 2 === 0 ? 1 : -1) * (3.2 + g * 1.1);
-    }
-  }
 }
 
 export function updateOmegaHandBlitzWeapon(
@@ -427,9 +304,19 @@ export function getSoftContactShadowTexture(): THREE.CanvasTexture | null {
 
 let trimScratchCanvas: HTMLCanvasElement | null = null;
 let trimScratchCtx: CanvasRenderingContext2D | null = null;
+const topTrimRatioCache = new Map<string, number>();
 
-function measureTopTrimRatio(img: HTMLImageElement): number {
+function measureTopTrimRatio(img: HTMLImageElement, cacheUrl?: string): number {
+  if (cacheUrl && topTrimRatioCache.has(cacheUrl)) {
+    return topTrimRatioCache.get(cacheUrl)!;
+  }
   if (typeof document === 'undefined' || !img.width || !img.height) return 0;
+  // Avoid synchronous canvas GPU->CPU readback stall during mobile pose streaming
+  if (isMobileTouchDevice()) {
+    const mobileDefaultTrim = 0.06;
+    if (cacheUrl) topTrimRatioCache.set(cacheUrl, mobileDefaultTrim);
+    return mobileDefaultTrim;
+  }
   try {
     const sw = Math.min(64, img.width);
     const sh = Math.min(64, img.height);
@@ -448,13 +335,16 @@ function measureTopTrimRatio(img: HTMLImageElement): number {
       const rowOffset = y * sw * 4;
       for (let x = 0; x < sw; x++) {
         if (data[rowOffset + x * 4 + 3] > 20) {
-          return Math.min(0.45, Math.max(0, y / sh));
+          const ratio = Math.min(0.45, Math.max(0, y / sh));
+          if (cacheUrl) topTrimRatioCache.set(cacheUrl, ratio);
+          return ratio;
         }
       }
     }
   } catch {
     // Fallback cleanly when canvas pixel readback is unavailable
   }
+  if (cacheUrl) topTrimRatioCache.set(cacheUrl, 0);
   return 0;
 }
 
@@ -478,7 +368,7 @@ export function loadPoseMeta(url: string, smoothFilter = false): Promise<LoadedP
           texture: tex,
           pixelWidth: img.width,
           pixelHeight: img.height,
-          topTrimRatio: measureTopTrimRatio(img),
+          topTrimRatio: measureTopTrimRatio(img, resolved),
         });
       },
       undefined,

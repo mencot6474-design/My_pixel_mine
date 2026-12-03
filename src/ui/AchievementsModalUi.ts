@@ -68,7 +68,7 @@ export class AchievementsModalUi {
         return pickaxeIconHtml('starwellcrown', 38);
       case 'crit':
         return `
-          <svg class="w-9 h-9 drop-shadow-[0_0_10px_rgba(251,191,36,0.9)]" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+          <svg class="w-9 h-9" viewBox="0 0 28 28" fill="none" aria-hidden="true">
             <path d="M14 1.5L17.2 9.4L25.5 7.5L19.6 13.8L26.5 18.5L17.6 18.6L14 26.5L10.4 18.6L1.5 18.5L8.4 13.8L2.5 7.5L10.8 9.4L14 1.5Z" fill="#f59e0b" stroke="#fef08a" stroke-width="1.4" stroke-linejoin="round"/>
             <path d="M14 5.5L16.1 11.1L21.8 11.4L17.1 14.9L18.8 20.5L14 17.2L9.2 20.5L10.9 14.9L6.2 11.4L11.9 11.1L14 5.5Z" fill="#fffbeb"/>
           </svg>

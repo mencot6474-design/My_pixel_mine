@@ -15,7 +15,6 @@ import {
   loadPoseMeta,
   stateToPoseUrl,
   stepChibiAttackComboKinematics,
-  updateChibiBackAttachmentGroup,
   updateOmegaHandBlitzWeapon,
 } from './ChibiBackAttachments3D';
 import {
@@ -69,6 +68,18 @@ export class ChibiSprite3D {
   private readonly worldPos = new THREE.Vector3();
   private readonly blitzAnchorWorld = new THREE.Vector3();
   private readonly blitzScaleWorld = new THREE.Vector3(1, 1, 1);
+  private readonly tmpKinematics = {
+    posX: 0,
+    posY: 0,
+    rotZ: 0,
+    scaleX: 1,
+    scaleY: 1,
+    shadowScale: 1,
+    showGlint: false,
+    glintProgress: 0,
+    showGhosts: false,
+    ghostAlpha: 0,
+  };
 
   private animState: ChibiAnimState = 'idle';
   private facing: 1 | -1 = 1;
@@ -472,13 +483,6 @@ export class ChibiSprite3D {
     }
     this.mesh.castShadow = !enabled && Boolean(this.material.map);
     this.material.needsUpdate = true;
-    if (this.backAttachments.omegaAuraGroup) {
-      this.backAttachments.omegaAuraGroup.visible = this.shouldShowBackAttachment();
-    }
-  }
-
-  private shouldShowBackAttachment(): boolean {
-    return !this.hologramMode && Boolean(this.backAttachments.omegaAuraGroup);
   }
 
   public isHologramMode(): boolean {
@@ -635,10 +639,10 @@ export class ChibiSprite3D {
     this.animGroup.rotation.z = k.rotZ;
     this.animGroup.scale.set(k.scaleX, k.scaleY, 1);
 
-    const castPulseAmt = this.stepCastAndGlintFx(dtSec, k, ultOpenPulse);
+    this.stepCastAndGlintFx(dtSec, k, ultOpenPulse);
     this.stepBlitzGhostFades(dtSec);
 
-    if (this.stepActiveBlitzMotion(dtSec, elapsed, castPulseAmt)) {
+    if (this.stepActiveBlitzMotion(dtSec, elapsed)) {
       return;
     }
     this.applyGroundedShadowAndHolo(elapsed, k.posX, k.posY, k.shadowScale);
@@ -677,18 +681,17 @@ export class ChibiSprite3D {
 
   private computeAnimKinematics(dtSec: number, elapsed: number) {
     const t = elapsed * 2.8 + this.phaseOffset;
-    const out = {
-      posX: 0,
-      posY: 0,
-      rotZ: 0,
-      scaleX: 1,
-      scaleY: 1,
-      shadowScale: 1,
-      showGlint: false,
-      glintProgress: 0,
-      showGhosts: false,
-      ghostAlpha: 0,
-    };
+    const out = this.tmpKinematics;
+    out.posX = 0;
+    out.posY = 0;
+    out.rotZ = 0;
+    out.scaleX = 1;
+    out.scaleY = 1;
+    out.shadowScale = 1;
+    out.showGlint = false;
+    out.glintProgress = 0;
+    out.showGhosts = false;
+    out.ghostAlpha = 0;
 
     if (this.animState === 'aura') {
       const hover = Math.sin(t * 1.7) * 0.05;
@@ -852,22 +855,12 @@ export class ChibiSprite3D {
     }
   }
 
-  private stepActiveBlitzMotion(dtSec: number, elapsed: number, castPulseAmt: number): boolean {
+  private stepActiveBlitzMotion(dtSec: number, elapsed: number): boolean {
     if (!this.blitzActive || !this.blitzTracks) {
       this.blitzHeroPivot.visible = false;
       this.blitzHeroMesh.visible = false;
       this.blitzCloneMesh.visible = false;
       if (this.backAttachments.omegaHandPivot) this.backAttachments.omegaHandPivot.visible = false;
-      if (this.backAttachments.omegaAuraGroup) {
-        if (this.shouldShowBackAttachment()) {
-          this.backAttachments.omegaAuraGroup.visible = true;
-          this.backAttachments.omegaAuraGroup.scale.setScalar(1 + castPulseAmt * 0.14);
-          this.updateBackAttachmentGroup(elapsed, Math.min(1, 0.90 + castPulseAmt * 0.10));
-        } else {
-          this.backAttachments.omegaAuraGroup.visible = false;
-          this.backAttachments.omegaAuraGroup.scale.setScalar(1);
-        }
-      }
       return false;
     }
 
@@ -949,12 +942,6 @@ export class ChibiSprite3D {
       this.shadowMat.opacity = this.baseShadowOpacity * Math.max(0.25, 1 - Math.max(0, ly) * 0.35);
     }
 
-    if (this.backAttachments.omegaAuraGroup && this.backAttachments.omegaAuraMat) {
-      const showAura = this.shouldShowBackAttachment();
-      this.backAttachments.omegaAuraGroup.visible = showAura;
-      if (showAura) this.updateBackAttachmentGroup(elapsed, 0.96);
-    }
-
     const handFace = this.blitzShadowOnly ? cur.face : this.facing;
     updateOmegaHandBlitzWeapon(this.backAttachments, bp, elapsed, handFace, this.currentSpriteHeight);
 
@@ -964,9 +951,6 @@ export class ChibiSprite3D {
       this.blitzHeroPivot.visible = false;
       this.blitzHeroMesh.visible = false;
       this.blitzCloneMesh.visible = false;
-      if (this.backAttachments.omegaAuraGroup) {
-        this.backAttachments.omegaAuraGroup.visible = this.shouldShowBackAttachment();
-      }
       if (this.backAttachments.omegaHandPivot) this.backAttachments.omegaHandPivot.visible = false;
       this.spritePivot.position.set(0, 0, 0);
       this.spritePivot.scale.set(1, 1, 1);
@@ -993,10 +977,6 @@ export class ChibiSprite3D {
     if (this.hologramMode && this.material.map) {
       this.material.opacity = 0.45 + Math.sin(elapsed * 4.5 + this.phaseOffset) * 0.1;
     }
-  }
-
-  private updateBackAttachmentGroup(elapsed: number, opacity: number): void {
-    updateChibiBackAttachmentGroup(this.backAttachments, this.def.id, elapsed, opacity);
   }
 
   public dispose(): void {

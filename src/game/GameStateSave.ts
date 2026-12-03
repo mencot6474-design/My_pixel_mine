@@ -31,7 +31,9 @@ import {
 } from './TwinTrialDomain';
 import { isValidWeatherId, WeatherId } from './WeatherData';
 
+export const SAVE_VERSION = 1;
 export const SAVE_KEY = 'my_anime_mine_v2_save_v1';
+export const SAVE_BACKUP_KEY = `${SAVE_KEY}_bak`;
 
 const LEGACY_ORE_ID_MAP: Record<string, string> = {
   // Legacy World 2 -> Crystal Caves Index
@@ -102,6 +104,7 @@ export interface OmegaSaveData {
 }
 
 export interface SavePayload {
+  version?: number;
   cash: number;
   gems: number;
   activeWorldId: WorldId;
@@ -290,6 +293,7 @@ export function compactHotbarSlots(state: {
 /** Converts live `GameState` fields into a serializable `SavePayload`. */
 export function serializeSavePayload(state: SaveableGameState): SavePayload {
   return {
+    version: SAVE_VERSION,
     cash: state.cash,
     gems: state.gems,
     activeWorldId: state.activeWorldId,
@@ -373,14 +377,19 @@ function migrateOreCounts(rawMap: Record<string, number>): Record<string, number
   return next;
 }
 
-/** Parses, migrates, and sanitizes a JSON save string into `state`, ignoring corrupt payloads. */
+/** Parses, migrates, and sanitizes a JSON save string into `state`, ignoring corrupt or newer-version payloads. */
 export function deserializeSaveJson(
   state: SaveableGameState,
   raw: string,
   compactHotbar: () => void = () => compactHotbarSlots(state)
-): void {
+): boolean {
   try {
-    const data = JSON.parse(raw) as Partial<SavePayload>;
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return false;
+    const data = parsed as Partial<SavePayload>;
+    if (typeof data.version === 'number' && Number.isFinite(data.version) && Math.floor(data.version) > SAVE_VERSION) {
+      return false;
+    }
     if (typeof data.cash === 'number' && Number.isFinite(data.cash)) {
       state.cash = data.cash > 1e55 ? 1e24 : Math.max(0, data.cash);
     }
@@ -783,28 +792,42 @@ export function deserializeSaveJson(
         )
       );
     }
+    return true;
   } catch {
     // Ignore corrupt saves
+    return false;
   }
 }
 
-/** Saves `state` to `localStorage` when available, ignoring storage quota errors. */
+/** Saves `state` to `localStorage` with a `.bak` snapshot of the previous save, ignoring storage quota errors. */
 export function saveToLocalStorage(state: SaveableGameState): void {
   if (typeof localStorage === 'undefined') return;
   try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify(serializeSavePayload(state)));
+    const nextJson = JSON.stringify(serializeSavePayload(state));
+    const prevJson = localStorage.getItem(SAVE_KEY);
+    if (prevJson && prevJson !== nextJson) {
+      try {
+        localStorage.setItem(SAVE_BACKUP_KEY, prevJson);
+      } catch {
+        // Ignore backup quota errors so primary save still attempts
+      }
+    }
+    localStorage.setItem(SAVE_KEY, nextJson);
   } catch {
     // Ignore storage quota errors
   }
 }
 
-/** Loads persisted `SavePayload` from `localStorage` into `state`. */
+/** Loads persisted `SavePayload` from `localStorage` into `state`, falling back to `.bak` on corruption. */
 export function loadFromLocalStorage(
   state: SaveableGameState,
   compactHotbar: () => void = () => compactHotbarSlots(state)
 ): void {
   if (typeof localStorage === 'undefined') return;
-  const raw = localStorage.getItem(SAVE_KEY);
-  if (!raw) return;
-  deserializeSaveJson(state, raw, compactHotbar);
+  const primary = localStorage.getItem(SAVE_KEY);
+  if (primary && deserializeSaveJson(state, primary, compactHotbar)) return;
+  const backup = localStorage.getItem(SAVE_BACKUP_KEY);
+  if (backup) {
+    deserializeSaveJson(state, backup, compactHotbar);
+  }
 }

@@ -56,8 +56,13 @@ import {
   createEmptyResearchLevels,
   deserializeSaveJson,
   isValidIndexId,
+  loadFromLocalStorage,
   migrateOreId,
   type PlotUnitState,
+  SAVE_BACKUP_KEY,
+  SAVE_KEY,
+  SAVE_VERSION,
+  saveToLocalStorage,
   serializeSavePayload,
 } from '../src/game/GameStateSave';
 import {
@@ -292,8 +297,55 @@ describe('Tahap C GameState Domain Modules', () => {
       expect(serialized.craftedRelics).toEqual([relic0]);
 
       // Corrupt JSON leaves current state untouched without throwing
-      deserializeSaveJson(state, '{corrupt json', () => {});
+      expect(deserializeSaveJson(state, '{corrupt json', () => {})).toBe(false);
       expect(state.cash).toBe(999);
+      expect(serialized.version).toBe(SAVE_VERSION);
+
+      // Newer schema version is refused without overwriting live state
+      expect(deserializeSaveJson(state, JSON.stringify({ version: SAVE_VERSION + 1, cash: 12345 }), () => {})).toBe(
+        false
+      );
+      expect(state.cash).toBe(999);
+    });
+
+    it('writes a .bak snapshot on save and falls back to .bak when primary localStorage save is corrupt', () => {
+      const store = new Map<string, string>();
+      const prevStorage = (globalThis as { localStorage?: Storage }).localStorage;
+      (globalThis as { localStorage?: Storage }).localStorage = {
+        get length() {
+          return store.size;
+        },
+        clear: () => store.clear(),
+        getItem: (k: string) => store.get(k) ?? null,
+        key: (i: number) => Array.from(store.keys())[i] ?? null,
+        removeItem: (k: string) => {
+          store.delete(k);
+        },
+        setItem: (k: string, v: string) => {
+          store.set(k, String(v));
+        },
+      };
+
+      try {
+        const s1 = new GameState();
+        s1.cash = 1000;
+        saveToLocalStorage(s1);
+        s1.cash = 2500;
+        saveToLocalStorage(s1);
+
+        expect(store.has(SAVE_BACKUP_KEY)).toBe(true);
+        store.set(SAVE_KEY, '{"version":1,"cash":');
+
+        const restored = new GameState();
+        loadFromLocalStorage(restored);
+        expect(restored.cash).toBe(1000);
+      } finally {
+        if (prevStorage === undefined) {
+          delete (globalThis as { localStorage?: Storage }).localStorage;
+        } else {
+          (globalThis as { localStorage?: Storage }).localStorage = prevStorage;
+        }
+      }
     });
 
     it('defaults autoMeteor to false for new players while preserving explicit saved preference', () => {

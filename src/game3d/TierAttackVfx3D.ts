@@ -1,4 +1,5 @@
 ﻿import * as THREE from 'three';
+import { isMobileTouchDevice } from './MeshHelpers3D';
 import type { FusionChibiVariant } from './MeshFx3D';
 import {
   getFlamePuffTexture,
@@ -195,6 +196,7 @@ export class TierAttackVfxPool3D {
   private lastCamera?: THREE.Camera;
   private baseShadersWarmed = false;
   private readonly warmedSkillIds = new Set<string>();
+  private mobileWarmupTimer: ReturnType<typeof setTimeout> | null = null;
 
   private readonly tmpDir = new THREE.Vector3();
   private readonly tmpUp = new THREE.Vector3(0, 1, 0);
@@ -1297,6 +1299,12 @@ export class TierAttackVfxPool3D {
     activeChibiIds: readonly string[] = []
   ): void {
     if (this.disposed) return;
+    const isMobile = isMobileTouchDevice();
+    if (this.mobileWarmupTimer !== null) {
+      clearTimeout(this.mobileWarmupTimer);
+      this.mobileWarmupTimer = null;
+    }
+
     const restored: Array<{ obj: THREE.Object3D; prev: boolean }> = [];
     const showTemp = (obj: THREE.Object3D | undefined): void => {
       if (!obj) return;
@@ -1306,9 +1314,28 @@ export class TierAttackVfxPool3D {
       }
     };
 
+    const skillPoolById: Record<string, THREE.Group> = {
+      'crimson-ronin': this.crimsonRoninSkillPool.group,
+      'obsidian-sovereign': this.obsidianSovereignSkillPool.group,
+      'abyssal-leviathan': this.abyssalLeviathanSkillPool.group,
+      'clockwork-twins': this.clockworkTwinsSkillPool.group,
+      'lullaby-twins': this.lullabyTwinsSkillPool.group,
+      'nocturne-twins': this.nocturneTwinsSkillPool.group,
+      'halcyon-twins': this.halcyonTwinsSkillPool.group,
+      'yukikage-twins': this.yukikageTwinsSkillPool.group,
+      'paradox-twins': this.paradoxTwinsSkillPool.group,
+      'void-asura': this.voidAsuraSkillPool.group,
+      'null-singularity': this.nullSingularitySkillPool.group,
+      'crimson-clock-marshal': this.chronosImperatorSkillPool.group,
+      'gilded-chain-noble': this.aureliaNoctisSkillPool.group,
+      'crimson-tarot-witch': this.scarletArcanaSkillPool.group,
+    };
+
+    let compiledBaseThisCall = false;
     try {
       if (!this.baseShadersWarmed) {
         this.baseShadersWarmed = true;
+        compiledBaseThisCall = true;
         showTemp(this.slashes[0]?.mesh);
         showTemp(this.barrageLines[0]?.mesh);
         showTemp(this.domes[0]?.mesh);
@@ -1349,27 +1376,20 @@ export class TierAttackVfxPool3D {
         showTemp(this.quads[0]?.mesh);
       }
 
-      const skillPoolById: Record<string, THREE.Group> = {
-        'crimson-ronin': this.crimsonRoninSkillPool.group,
-        'obsidian-sovereign': this.obsidianSovereignSkillPool.group,
-        'abyssal-leviathan': this.abyssalLeviathanSkillPool.group,
-        'clockwork-twins': this.clockworkTwinsSkillPool.group,
-        'lullaby-twins': this.lullabyTwinsSkillPool.group,
-        'nocturne-twins': this.nocturneTwinsSkillPool.group,
-        'halcyon-twins': this.halcyonTwinsSkillPool.group,
-        'yukikage-twins': this.yukikageTwinsSkillPool.group,
-        'paradox-twins': this.paradoxTwinsSkillPool.group,
-        'void-asura': this.voidAsuraSkillPool.group,
-        'null-singularity': this.nullSingularitySkillPool.group,
-        'crimson-clock-marshal': this.chronosImperatorSkillPool.group,
-        'gilded-chain-noble': this.aureliaNoctisSkillPool.group,
-        'crimson-tarot-witch': this.scarletArcanaSkillPool.group,
-      };
+      // On mobile touch devices, compile base shaders first OR at most 1 skill pool per tick
+      // so shader compilation never freezes an entire frame.
+      let compiledSkillThisCall = false;
+      const pendingMobileIds: string[] = [];
       for (const chibiId of activeChibiIds) {
         if (this.warmedSkillIds.has(chibiId)) continue;
         const skillGroup = skillPoolById[chibiId];
         if (!skillGroup) continue;
+        if (isMobile && (compiledBaseThisCall || compiledSkillThisCall)) {
+          pendingMobileIds.push(chibiId);
+          continue;
+        }
         this.warmedSkillIds.add(chibiId);
+        compiledSkillThisCall = true;
         const firstInstance = skillGroup.children[0];
         if (firstInstance) {
           firstInstance.traverse((obj) => showTemp(obj));
@@ -1384,6 +1404,15 @@ export class TierAttackVfxPool3D {
           curParent = curParent.parent;
         }
         renderer.compile(this.group, camera, scene);
+      }
+
+      if (isMobile && pendingMobileIds.length > 0 && !this.disposed) {
+        this.mobileWarmupTimer = setTimeout(() => {
+          this.mobileWarmupTimer = null;
+          if (!this.disposed) {
+            this.warmupShaders(renderer, camera, scene, pendingMobileIds);
+          }
+        }, 64);
       }
     } catch {
       // Ignore compile errors in headless/mock environments
@@ -1425,6 +1454,10 @@ export class TierAttackVfxPool3D {
   public dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    if (this.mobileWarmupTimer !== null) {
+      clearTimeout(this.mobileWarmupTimer);
+      this.mobileWarmupTimer = null;
+    }
     this.clear();
     this.crimsonRoninSkillPool.dispose();
     this.obsidianSovereignSkillPool.dispose();

@@ -7,7 +7,6 @@ import { type ProceduralChestHandle } from './CyberCargoPod3D';
 import { type RiftGateHandle } from './RiftGate3D';
 import { PlotAttackController3D } from './PlotAttackController3D';
 import { type TierVfxHooks } from './TierAttackVfx3D';
-import { preloadCommonMineModels } from './GlbAssets3D';
 import { MineEnvironment3D } from './MineEnvironment3D';
 import { DEFAULT_WORLD_PALETTE, MineWorldPalette, STAGE_PEDESTAL_COUNT } from './MineWorldPalette';
 import { OrePit3D } from './OrePit3D';
@@ -21,7 +20,7 @@ import { RiftArena3D } from './RiftArena3D';
 import type { AnomalyChibiId } from '../game/AnomalyData';
 import type { OmegaBossId } from '../game/OmegaData';
 import { TowerWaveOreState } from '../game/TowerData';
-import { GraphicsQuality } from '../game/GameSettings';
+import { type FpsCap, GraphicsQuality } from '../game/GameSettings';
 import { type OverclockTier } from '../game/OverclockDomain';
 import { WeatherId } from '../game/WeatherData';
 import { type PitEventKind } from '../game/PitEventsDomain';
@@ -35,11 +34,14 @@ import {
   buildMineStageAndChest,
   clampCameraZoomRadius,
   computeEffectivePixelRatio,
+  createMinePostComposer,
   createMineRendererAndLights,
   getDefaultOrbitPitchForMode,
+  isMobileTouchDevice,
   type MineSceneCallbacks,
   type OreHpScreen,
   type PlotAnchorScreen,
+  stepAdaptiveDprScale,
   stepMineActiveWorldEntities,
   stepMinePostFxAndDim,
   stepMineSceneCamera,
@@ -87,9 +89,9 @@ export class MineScene3D {
   private readonly scene = new THREE.Scene();
   private readonly camera: THREE.PerspectiveCamera;
   private readonly renderer: THREE.WebGLRenderer;
-  private readonly composer: EffectComposer;
-  private readonly bloomPass: UnrealBloomPass;
-  private readonly impactPass: ShaderPass;
+  private composer: EffectComposer | null = null;
+  private bloomPass: UnrealBloomPass | null = null;
+  private impactPass: ShaderPass | null = null;
   private impactFrameTimer = 0;
   private impactFrameCooldown = 0;
   private speedLinesTimer = 0;
@@ -167,14 +169,22 @@ export class MineScene3D {
     crateBounce: 0,
     dragHighlightPlot: null,
   };
+  private readonly isMobileTouch = isMobileTouchDevice();
   private rafId = 0;
   private lastTime = performance.now();
   private adPaused = false;
+  private pageHidden = false;
+  private contextLost = false;
   private modalBackdropThrottled = false;
   private lastThrottledRenderMs = 0;
   private lastOverlayEmitMs = 0;
   private fpsFrames = 0;
   private fpsSampleStartMs = performance.now();
+  private fpsCap: FpsCap = 60;
+  private lastFrameStepMs = 0;
+  private adaptiveDprScale = 1;
+  private lowFpsStreak = 0;
+  private highFpsStreak = 0;
   private shaderWarmupDirty = true;
   private focusedPlotIndex: number | null = null;
   private tutorialFocusChest = false;
@@ -182,9 +192,40 @@ export class MineScene3D {
   private currentLookAt = new THREE.Vector3(0, 0.85, 0.15);
   private readonly projVec = new THREE.Vector3();
   private readonly projector: MineSceneProjector;
-  private mountResizeObserver: ResizeObserver | null = null;
+  private disposeInputEvents: (() => void) | null = null;
   private viewportWidth = 1;
   private viewportHeight = 1;
+  private applyEffectivePixelRatio(): void {
+    const baseDpr = computeEffectivePixelRatio(
+      this.graphicsQuality,
+      typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1,
+      this.isMobileTouch
+    );
+    this.renderer.setPixelRatio(Math.max(0.65, baseDpr * this.adaptiveDprScale));
+  }
+  private ensurePostComposer(): EffectComposer {
+    if (!this.composer) {
+      const postFx = createMinePostComposer({
+        renderer: this.renderer,
+        scene: this.scene,
+        camera: this.camera,
+        width: this.viewportWidth,
+        height: this.viewportHeight,
+      });
+      this.composer = postFx.composer;
+      this.bloomPass = postFx.bloomPass;
+      this.impactPass = postFx.impactPass;
+    }
+    return this.composer;
+  }
+  private disposePostComposer(): void {
+    if (!this.composer) return;
+    this.bloomPass?.dispose();
+    this.composer.dispose();
+    this.composer = null;
+    this.bloomPass = null;
+    this.impactPass = null;
+  }
   private readonly handleViewportResize = (): void => {
     const w = Math.max(1, this.mountEl.clientWidth);
     const h = Math.max(1, this.mountEl.clientHeight);
@@ -192,10 +233,12 @@ export class MineScene3D {
     this.viewportHeight = h;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    this.renderer.setPixelRatio(computeEffectivePixelRatio(this.graphicsQuality));
+    this.applyEffectivePixelRatio();
     this.renderer.setSize(w, h);
-    this.composer.setSize(w, h);
-    this.bloomPass.setSize(Math.max(1, Math.round(w * 0.5)), Math.max(1, Math.round(h * 0.5)));
+    if (this.composer && this.bloomPass) {
+      this.composer.setSize(w, h);
+      this.bloomPass.setSize(Math.max(1, Math.round(w * 0.5)), Math.max(1, Math.round(h * 0.5)));
+    }
   };
 
   constructor(
@@ -221,8 +264,6 @@ export class MineScene3D {
     this.hemiLight = initGfx.hemiLight;
     this.sunLight = initGfx.sunLight;
     this.rimLight = initGfx.rimLight;
-
-    preloadCommonMineModels();
 
     // Dark Basalt / Cyber-Industrial Mine Island Environment
     this.env = new MineEnvironment3D(palette);
@@ -314,7 +355,7 @@ export class MineScene3D {
   }
 
   private getTextureAnisoCap(): number {
-    return 8;
+    return this.graphicsQuality === 'low' || this.isMobileTouch ? 1 : 8;
   }
 
   private ensureShopWorld(): ShopWorld3D {
@@ -406,8 +447,27 @@ export class MineScene3D {
     };
   }
 
+  private readonly handleContextLost = (e: Event): void => {
+    e.preventDefault();
+    this.contextLost = true;
+    this.syncRenderLoopPauseState();
+  };
+
+  private readonly handleContextRestored = (): void => {
+    this.contextLost = false;
+    this.shaderWarmupDirty = true;
+    if (this.renderer.shadowMap.enabled) {
+      this.renderer.shadowMap.needsUpdate = true;
+    }
+    this.handleViewportResize();
+    this.syncRenderLoopPauseState();
+  };
+
   private bindEvents(): void {
-    this.mountResizeObserver = bindMineSceneEvents(this.inputCtx());
+    const binding = bindMineSceneEvents(this.inputCtx());
+    this.disposeInputEvents = binding.dispose;
+    this.renderer.domElement.addEventListener('webglcontextlost', this.handleContextLost);
+    this.renderer.domElement.addEventListener('webglcontextrestored', this.handleContextRestored);
   }
 
   public getPedestalAtClientPos(clientX: number, clientY: number): number | null {
@@ -450,11 +510,16 @@ export class MineScene3D {
   }
 
   private loop = (now: number): void => {
-    if (this.adPaused) {
+    if (this.adPaused || this.pageHidden || this.contextLost) {
       this.lastTime = now;
       this.rafId = 0;
       return;
     }
+    if (this.fpsCap === 30 && this.lastFrameStepMs > 0 && now - this.lastFrameStepMs < 31.5) {
+      this.rafId = requestAnimationFrame(this.loop);
+      return;
+    }
+    this.lastFrameStepMs = now;
     const rawDt = Math.max(0, (now - this.lastTime) / 1000);
     const dtSec = Math.min(rawDt, 0.05);
     this.lastTime = now;
@@ -492,7 +557,7 @@ export class MineScene3D {
     const inMine = this.mode === 'mine';
     const wasHoldFired = this.inputState.holdMineFiredInitial;
     const holdTick = stepHoldMineTimer({
-      holding: inMine && this.inputState.holdMineActive && !this.inputState.dragMoved && !this.adPaused,
+      holding: inMine && this.inputState.holdMineActive && !this.inputState.dragMoved && !this.adPaused && !this.pageHidden,
       elapsedSec: this.inputState.holdMineElapsed,
       firedInitial: this.inputState.holdMineFiredInitial,
       dtSec,
@@ -579,9 +644,15 @@ export class MineScene3D {
       if (!postFxActive) {
         this.renderer.render(this.scene, this.camera);
       } else {
-        this.composer.render();
+        this.ensurePostComposer().render();
       }
-      const overlayIntervalMs = this.graphicsQuality === 'low' ? 32 : 20;
+      const overlayIntervalMs = this.isMobileTouch
+        ? this.graphicsQuality === 'low'
+          ? 48
+          : 34
+        : this.graphicsQuality === 'low'
+          ? 32
+          : 20;
       if (now - this.lastOverlayEmitMs >= overlayIntervalMs) {
         this.lastOverlayEmitMs = now;
         this.projector.emitModeOverlays(this.mode, this.shopWorld, this.fusionWorld);
@@ -593,6 +664,22 @@ export class MineScene3D {
       const measuredFps = Math.max(0, Math.round((this.fpsFrames * 1000) / fpsElapsedMs));
       this.fpsFrames = 0;
       this.fpsSampleStartMs = now;
+      if (this.isMobileTouch && !this.modalBackdropThrottled) {
+        const dprStep = stepAdaptiveDprScale({
+          currentScale: this.adaptiveDprScale,
+          measuredFps,
+          lowFpsStreak: this.lowFpsStreak,
+          highFpsStreak: this.highFpsStreak,
+          isMobile: this.isMobileTouch,
+          fpsCap: this.fpsCap,
+        });
+        this.adaptiveDprScale = dprStep.nextScale;
+        this.lowFpsStreak = dprStep.nextLowStreak;
+        this.highFpsStreak = dprStep.nextHighStreak;
+        if (dprStep.changed) {
+          this.applyEffectivePixelRatio();
+        }
+      }
       this.callbacks.onFpsUpdate?.(measuredFps);
     }
     this.rafId = requestAnimationFrame(this.loop);
@@ -677,6 +764,39 @@ export class MineScene3D {
         this.camRadius = radius;
       },
     });
+    if (modeChanged && this.isMobileTouch) {
+      this.disposeInactiveSecondaryWorlds(mode);
+    }
+  }
+
+  /** Frees inactive secondary arena/plaza worlds on mobile touch to reclaim VRAM across mode switches. */
+  private disposeInactiveSecondaryWorlds(activeMode: SceneMode): void {
+    if (activeMode !== 'shop' && activeMode !== 'altar' && this.shopWorld) {
+      this.scene.remove(this.shopWorld.shopGroup);
+      this.scene.remove(this.shopWorld.altarGroup);
+      this.shopWorld.dispose();
+      this.shopWorld = null;
+    }
+    if (activeMode !== 'fusion' && this.fusionWorld) {
+      this.scene.remove(this.fusionWorld.group);
+      this.fusionWorld.dispose();
+      this.fusionWorld = null;
+    }
+    if (activeMode !== 'tower' && this.towerArena) {
+      this.scene.remove(this.towerArena.group);
+      this.towerArena.dispose();
+      this.towerArena = null;
+    }
+    if (activeMode !== 'omega' && this.omegaArena) {
+      this.scene.remove(this.omegaArena.group);
+      this.omegaArena.dispose();
+      this.omegaArena = null;
+    }
+    if (activeMode !== 'rift' && this.riftArena) {
+      this.scene.remove(this.riftArena.group);
+      this.riftArena.dispose();
+      this.riftArena = null;
+    }
   }
 
 
@@ -1003,14 +1123,27 @@ export class MineScene3D {
 
   public setGraphicsQuality(quality: GraphicsQuality): void {
     this.graphicsQuality = quality;
+    this.adaptiveDprScale = 1;
+    this.lowFpsStreak = 0;
+    this.highFpsStreak = 0;
     this.impactFrameTimer = 0;
     this.speedLinesTimer = 0;
-    this.impactPass.uniforms.uImpactStrength.value = 0;
-    this.impactPass.uniforms.uSpeedLines.value = 0;
-    this.bloomPass.strength = 0.12;
+    if (quality === 'high') {
+      this.ensurePostComposer();
+      if (this.impactPass) {
+        this.impactPass.uniforms.uImpactStrength.value = 0;
+        this.impactPass.uniforms.uSpeedLines.value = 0;
+      }
+      if (this.bloomPass) {
+        this.bloomPass.strength = 0.12;
+      }
+    } else {
+      this.disposePostComposer();
+    }
     applyMineGraphicsQuality({
       quality,
       anisoCap: this.getTextureAnisoCap(),
+      adaptiveDprScale: this.adaptiveDprScale,
       scene: this.scene,
       renderer: this.renderer,
       bloomPass: this.bloomPass,
@@ -1034,9 +1167,8 @@ export class MineScene3D {
     }
   }
 
-  public setAdPaused(paused: boolean): void {
-    if (this.adPaused === paused) return;
-    this.adPaused = paused;
+  private syncRenderLoopPauseState(): void {
+    const paused = this.adPaused || this.pageHidden || this.contextLost;
     if (paused) {
       this.inputState.isDragging = false;
       this.inputState.activePointerId = null;
@@ -1050,10 +1182,32 @@ export class MineScene3D {
       }
     } else {
       this.lastTime = performance.now();
+      this.fpsFrames = 0;
+      this.fpsSampleStartMs = this.lastTime;
       if (!this.rafId) {
         this.rafId = requestAnimationFrame(this.loop);
       }
     }
+  }
+
+  public setAdPaused(paused: boolean): void {
+    if (this.adPaused === paused) return;
+    this.adPaused = paused;
+    this.syncRenderLoopPauseState();
+  }
+
+  public setPageHidden(hidden: boolean): void {
+    if (this.pageHidden === hidden) return;
+    this.pageHidden = hidden;
+    this.syncRenderLoopPauseState();
+  }
+
+  public setFpsCap(cap: FpsCap): void {
+    if (this.fpsCap === cap) return;
+    this.fpsCap = cap;
+    this.lastFrameStepMs = 0;
+    this.lowFpsStreak = 0;
+    this.highFpsStreak = 0;
   }
 
   public setRiftGateStatus(isOpen: boolean, labelText: string): void {
@@ -1062,10 +1216,10 @@ export class MineScene3D {
   }
 
   public destroy(): void {
-    window.removeEventListener('resize', this.handleViewportResize);
-    window.visualViewport?.removeEventListener('resize', this.handleViewportResize);
-    this.mountResizeObserver?.disconnect();
-    this.mountResizeObserver = null;
+    this.renderer.domElement.removeEventListener('webglcontextlost', this.handleContextLost);
+    this.renderer.domElement.removeEventListener('webglcontextrestored', this.handleContextRestored);
+    this.disposeInputEvents?.();
+    this.disposeInputEvents = null;
     if (this.rafId) {
       cancelAnimationFrame(this.rafId);
       this.rafId = 0;
@@ -1085,7 +1239,7 @@ export class MineScene3D {
     this.omegaArena?.dispose();
     this.riftArena?.dispose();
     this.weatherFx.dispose();
-    this.composer.dispose();
+    this.disposePostComposer();
     this.renderer.dispose();
   }
 }

@@ -28,6 +28,7 @@ import {
   buildMineStageAndChest,
   computeEffectivePixelRatio,
   STAGE_CRESCENT_SLOTS,
+  stepAdaptiveDprScale,
   stepMineSceneCamera,
 } from '../src/game3d/MineSceneStage3D';
 import { createVaultCoreDais } from '../src/game3d/ArenaWings3D';
@@ -169,24 +170,14 @@ import {
   getPlazaSkyDomeTexture,
 } from '../src/game3d/WorldSkyTextures3D';
 import {
-  createAetherDivineBroadSwordGeometry,
   createAetherMonarchCrownGeometry,
   createAetherMonarchCrownShaderMaterial,
   createAetherNexusSealShaderMaterial,
-  createAetherSpectrumSwordBackShaderMaterial,
-  createAetherSunburstBackHaloShaderMaterial,
-  createCheshireCyberBackHaloShaderMaterial,
   createCheshireGlitchCardShaderMaterial,
-  createCheshireGlitchClawBackShaderMaterial,
-  createCheshireGlitchPixelWingGeometry,
   createCheshireGlitchSealShaderMaterial,
-  createChronoCrystallisBrassGearGeometry,
-  createChronoCrystallisClockHaloBackShaderMaterial,
-  createChronoCrystallisCrystalShardGeometry,
   createChronoCrystallisPropGeometry,
   createChronoCrystallisPropShaderMaterial,
   createChronoCrystallisSealShaderMaterial,
-  createChronoCrystallisShardBackShaderMaterial,
   createClockworkChronoChassisShaderMaterial,
   createClockworkSakugaWeaponShaderMaterial,
   createClockworkScytheHandGeometry,
@@ -200,12 +191,9 @@ import {
   createLullabyMoonCradleArchGeometry,
   createLullabyMoonCradleShaderMaterial,
   createLullabyMusicBoxSealShaderMaterial,
-  createMonochromeCruciformBackShaderMaterial,
-  createMonochromeCruciformSwordGeometry,
   createMonochromeJudgementObeliskShaderMaterial,
   createMonochromeObeliskGeometry,
   createMonochromeSanctuarySealShaderMaterial,
-  createMonochromeSumiBackHaloShaderMaterial,
   createNocturneEclipseCraterShaderMaterial,
   createNocturneEclipseHaloShaderMaterial,
   createNocturneEclipseMonolithGeometry,
@@ -214,19 +202,11 @@ import {
   createObsidianGreatswordShaderMaterial,
   createObsidianMonolithShardShaderMaterial,
   createObsidianShatterMonolithGeometry,
-  createPrismHexagramBackHaloShaderMaterial,
-  createPrismIridescentBackShaderMaterial,
   createPrismOctahedronGeometry,
   createPrismRefractionSealShaderMaterial,
   createPrismShardColumnShaderMaterial,
-  createPrismTriangleCrownHaloGeometry,
-  createPrismWingDiamondGeometry,
   createSlashShaderMaterial,
-  createThornBrambleSpikeBladeGeometry,
-  createThornGothicBrambleBackShaderMaterial,
-  createThornIronWheelBackHaloShaderMaterial,
   createThornRoseMandalaShaderMaterial,
-  createThornSpiritCrownGeometry,
   createThornVineLanceGeometry,
   createThornVineLanceShaderMaterial,
   createYukikageGlacialClusterGeometry,
@@ -3375,6 +3355,11 @@ describe('Pure 3D Mine World', () => {
     expect(smoothTex.minFilter).toBe(THREE.LinearFilter);
     expect(smoothTex.anisotropy).toBe(8);
 
+    const mobileTex = applySharpSpriteTexture(new THREE.Texture(), false, true);
+    expect(mobileTex.generateMipmaps).toBe(true);
+    expect(mobileTex.minFilter).toBe(THREE.LinearMipmapLinearFilter);
+    expect(mobileTex.anisotropy).toBe(1);
+
     const pixelTex = applySharpSpriteTexture(new THREE.Texture(), true);
     expect(pixelTex.generateMipmaps).toBe(false);
     expect(pixelTex.magFilter).toBe(THREE.NearestFilter);
@@ -3382,6 +3367,7 @@ describe('Pure 3D Mine World', () => {
 
     sceneTex.dispose();
     smoothTex.dispose();
+    mobileTex.dispose();
     pixelTex.dispose();
     mat.dispose();
     mesh.geometry.dispose();
@@ -3874,12 +3860,9 @@ describe('Pure 3D Mine World', () => {
     const roninBack = roninSprite.group.getObjectByName('chibiBackAttachmentGroup');
     const sovBack = sovSprite.group.getObjectByName('chibiBackAttachmentGroup');
     const levBack = levSprite.group.getObjectByName('chibiBackAttachmentGroup');
-    expect(roninBack?.visible).toBe(true);
-    expect(roninBack?.children.length).toBe(9); // 1 Tsuba HUD Halo disc + 8 Floating Katana Fan blades
-    expect(sovBack?.visible).toBe(true);
-    expect(sovBack?.children.length).toBe(6); // 1 Black-Flame & White-Lightning Aura disc + 1 9-Spearhead Iron Halo + 4 Shattered Obsidian Monolith Crags
-    expect(levBack?.visible).toBe(true);
-    expect(levBack?.children.length).toBe(7); // 1 Maelstrom Halo disc + 6 Fanned Curved Hydro-Fin Crests
+    expect(roninBack).toBeUndefined();
+    expect(sovBack).toBeUndefined();
+    expect(levBack).toBeUndefined();
 
     const obsHaloMat = createObsidianCrownHaloShaderMaterial();
     const obsSwordMat = createObsidianGreatswordShaderMaterial();
@@ -3906,18 +3889,14 @@ describe('Pure 3D Mine World', () => {
     expect(levFinGeo.getAttribute('position').count).toBeGreaterThan(20);
     levFinGeo.dispose();
 
-    // Idle update keeps Omega back-attachments active and hides them in hologram mode
     roninSprite.update(0.05, 0.25, cam);
     sovSprite.update(0.05, 0.25, cam);
     levSprite.update(0.05, 0.25, cam);
-    expect(roninBack?.visible).toBe(true);
-    expect(sovBack?.visible).toBe(true);
-    expect(levBack?.visible).toBe(true);
 
     roninSprite.setHologramMode(true);
-    expect(roninBack?.visible).toBe(false);
+    expect(roninSprite.isHologramMode()).toBe(true);
     roninSprite.setHologramMode(false);
-    expect(roninBack?.visible).toBe(true);
+    expect(roninSprite.isHologramMode()).toBe(false);
 
     const roninMainPivot = roninSprite.group.children[0];
     expect(roninSprite.getAnimState()).toBe('idle');
@@ -3926,7 +3905,6 @@ describe('Pure 3D Mine World', () => {
     roninSprite.setAnimState('idle'); // ignored while active podium cast pulse runs
     expect(roninSprite.getAnimState()).toBe('attack');
     roninSprite.update(0.1, 0.35, cam);
-    expect(roninBack?.scale.x).toBeGreaterThan(1.0);
     expect(roninMainPivot.position.lengthSq()).toBe(0);
     expect(roninSprite.getAnimState()).toBe('attack');
     roninSprite.update(0.3, 0.65, cam);
@@ -3953,7 +3931,7 @@ describe('Pure 3D Mine World', () => {
     expect(levBlitzPivot?.visible).toBe(true);
     expect(roninMainPivot.position.lengthSq()).toBe(0);
 
-    // Finish blitz: shadow hides cleanly, Omega back-attachment remains visible on podium
+    // Finish blitz: shadow hides cleanly on podium
     for (let i = 6; i < 20; i++) {
       roninSprite.update(0.06, i * 0.06, cam);
       sovSprite.update(0.06, i * 0.06, cam);
@@ -3962,9 +3940,6 @@ describe('Pure 3D Mine World', () => {
     expect(roninBlitzPivot?.visible).toBe(false);
     expect(sovBlitzPivot?.visible).toBe(false);
     expect(levBlitzPivot?.visible).toBe(false);
-    expect(roninBack?.visible).toBe(true);
-    expect(sovBack?.visible).toBe(true);
-    expect(levBack?.visible).toBe(true);
 
     roninSprite.dispose();
     sovSprite.dispose();
@@ -4032,31 +4007,8 @@ describe('Pure 3D Mine World', () => {
       expect(impactCalls).toBeGreaterThan(0);
 
       const sprite = new ChibiSprite3D(def!);
-      if (id === 'yukikage-twins') {
-        const backGroup = sprite.group.getObjectByName('chibiBackAttachmentGroup');
-        expect(backGroup?.children.length).toBe(7); // Wagasa Frost-Ink Halo + 1 Wagasa Umbrella + 2 Hitodama Lanterns + 3 Glacial Clusters
-      }
-      if (id === 'halcyon-twins') {
-        const backGroup = sprite.group.getObjectByName('chibiBackAttachmentGroup');
-        expect(backGroup?.children.length).toBe(7); // Valkyrie Halo + 4 Wing-Blades + 2 Rail-Bows
-      }
-      if (id === 'nocturne-twins') {
-        const backGroup = sprite.group.getObjectByName('chibiBackAttachmentGroup');
-        expect(backGroup?.children.length).toBe(7); // Eclipse Corona Halo + 6 Void/Silver Fan Blades
-      }
-      if (id === 'lullaby-twins') {
-        const backGroup = sprite.group.getObjectByName('chibiBackAttachmentGroup');
-        expect(backGroup?.children.length).toBe(6); // Gothic Rose-Window Halo + Sanctuary Crown + 4 Demon/Angel Wing Pinions
-      }
-      if (id === 'clockwork-twins') {
-        const backGroup = sprite.group.getObjectByName('chibiBackAttachmentGroup');
-        expect(backGroup?.children.length).toBe(6); // Chrono-Astrolabe Halo + 3 Gears + 2 Clock Hands
-      }
-      if (id === 'paradox-twins') {
-        const backGroup = sprite.group.getObjectByName('chibiBackAttachmentGroup');
-        expect(backGroup?.children.length).toBe(7); // Dual Polarity Halo + 2 Gold Gears + 4 Crimson Chain Spikes
-      }
-      // Verify Twin back-shader attachment updates in idle state as well as blitz state
+      expect(sprite.group.getObjectByName('chibiBackAttachmentGroup')).toBeUndefined();
+      // Verify Twin sprite updates cleanly in idle state as well as blitz state
       sprite.update(0.05, 0.25, cam);
       sprite.triggerBlitz({ rarity: 'twin', targetX: 0, targetY: 0, targetZ: 0, allTargets, durationSec: 1.0 });
       for (let i = 0; i < 18; i++) sprite.update(0.06, i * 0.06, cam);
@@ -4168,40 +4120,13 @@ describe('Pure 3D Mine World', () => {
       createAetherMonarchCrownGeometry(),
       createChronoCrystallisPropGeometry(),
     ];
-    const backHaloMats = [
-      createCheshireCyberBackHaloShaderMaterial(),
-      createThornIronWheelBackHaloShaderMaterial(),
-      createMonochromeSumiBackHaloShaderMaterial(),
-      createPrismHexagramBackHaloShaderMaterial(),
-      createAetherSunburstBackHaloShaderMaterial(),
-      createChronoCrystallisClockHaloBackShaderMaterial(),
-    ];
-    const backPropMats = [
-      createCheshireGlitchClawBackShaderMaterial(),
-      createThornGothicBrambleBackShaderMaterial(),
-      createMonochromeCruciformBackShaderMaterial(),
-      createPrismIridescentBackShaderMaterial(),
-      createAetherSpectrumSwordBackShaderMaterial(),
-      createChronoCrystallisShardBackShaderMaterial(),
-    ];
-    const backPropGeos = [
-      createCheshireGlitchPixelWingGeometry(),
-      createThornSpiritCrownGeometry(),
-      createThornBrambleSpikeBladeGeometry(),
-      createMonochromeCruciformSwordGeometry(),
-      createPrismTriangleCrownHaloGeometry(),
-      createPrismWingDiamondGeometry(),
-      createAetherDivineBroadSwordGeometry(),
-      createChronoCrystallisCrystalShardGeometry(),
-      createChronoCrystallisBrassGearGeometry(),
-    ];
-    for (const m of [...sealMats, ...propMats, ...backHaloMats, ...backPropMats]) {
+    for (const m of [...sealMats, ...propMats]) {
       expect(m.blending).toBe(THREE.NormalBlending);
       expect(m.uniforms.uOpacity).toBeDefined();
       expect(m.uniforms.uTime).toBeDefined();
       m.dispose();
     }
-    for (const g of [...propGeos, ...backPropGeos]) {
+    for (const g of propGeos) {
       expect(g.getAttribute('position').count).toBeGreaterThan(12);
       g.dispose();
     }
@@ -4259,37 +4184,20 @@ describe('Pure 3D Mine World', () => {
       expect(impactCalls).toBeGreaterThan(0);
 
       const sprite = new ChibiSprite3D(def!);
-      const backGroup = sprite.group.getObjectByName('chibiBackAttachmentGroup');
-      expect(backGroup).toBeDefined();
-      expect(backGroup?.visible).toBe(true);
-      if (id === 'glitch-cheshire') {
-        expect(backGroup?.children.length).toBe(7); // 1 Cyber-Glitch Ring Halo + 6 Cyber-Claw Pixel Shards
-      } else if (id === 'thorn-maiden') {
-        expect(backGroup?.children.length).toBe(8); // 1 Spiked Iron Wheel Halo + 1 Spirit Crown + 6 Barbed Thorn Blades
-      } else if (id === 'monochrome-saint') {
-        expect(backGroup?.children.length).toBe(7); // 1 Sumi-e Ink Ribbon Halo + 6 Upright Cruciform Sword-Crosses
-      } else if (id === 'prism-seraph') {
-        expect(backGroup?.children.length).toBe(8); // 1 Hexagram Crystal Ring Halo + 1 Triangle Crown Halo + 6 Diamond Wing Shards
-      } else if (id === 'aether-monarch') {
-        expect(backGroup?.children.length).toBe(10); // 1 Golden Sunburst Astrolabe Halo + 9 Radially Fanned Divine Broadswords
-      } else if (id === 'chrono-crystallis') {
-        expect(backGroup?.children.length).toBe(9); // 1 Roman Clock Halo + 2 Brass Cogwheels + 6 Time-Crystal Shards
-      }
+      expect(sprite.group.getObjectByName('chibiBackAttachmentGroup')).toBeUndefined();
 
       sprite.update(0.05, 0.25, cam);
-      expect(backGroup?.visible).toBe(true);
       sprite.setHologramMode(true);
-      expect(backGroup?.visible).toBe(false);
+      expect(sprite.isHologramMode()).toBe(true);
       sprite.setHologramMode(false);
-      expect(backGroup?.visible).toBe(true);
+      expect(sprite.isHologramMode()).toBe(false);
 
       sprite.triggerPodiumCast(0.42);
       sprite.update(0.1, 0.35, cam);
-      expect(backGroup?.scale.x).toBeGreaterThan(1.0);
+      expect(sprite.getAnimState()).toBe('attack');
 
       sprite.triggerBlitz({ rarity: 'fusion', targetX: 0, targetY: 0, targetZ: 0, allTargets, durationSec: 1.0 });
       for (let i = 0; i < 18; i++) sprite.update(0.06, i * 0.06, cam);
-      expect(backGroup?.visible).toBe(true);
       sprite.dispose();
     }
 
@@ -5412,10 +5320,8 @@ describe('Pure 3D Mine World', () => {
     const nullSprite = new ChibiSprite3D(nullDef);
     const asuraBack = asuraSprite.group.getObjectByName('chibiBackAttachmentGroup');
     const nullBack = nullSprite.group.getObjectByName('chibiBackAttachmentGroup');
-    expect(asuraBack?.visible).toBe(true);
-    expect(asuraBack?.children.length).toBe(7); // 1 Eclipse Halo + 6 Spectral Demon Claws
-    expect(nullBack?.visible).toBe(true);
-    expect(nullBack?.children.length).toBe(7); // 1 Nebula Star Halo + 4 Mirror Cards + 2 Amethyst Crystals
+    expect(asuraBack).toBeUndefined();
+    expect(nullBack).toBeUndefined();
 
     asuraSprite.update(0.05, 1.0, cam);
     nullSprite.update(0.05, 1.0, cam);
@@ -5555,6 +5461,51 @@ describe('Pure 3D Mine World', () => {
     expect(computeEffectivePixelRatio('high', 2.5, false)).toBe(2);
     expect(computeEffectivePixelRatio('high', 2.5, true)).toBe(1.25);
     expect(computeEffectivePixelRatio('high', 1, false)).toBe(1);
+  });
+
+  it('scales mobile DPR down on sustained low FPS, recovers on high FPS, and hides arena PointLights on low quality', () => {
+    const s1 = stepAdaptiveDprScale({ currentScale: 1, measuredFps: 36, lowFpsStreak: 0, highFpsStreak: 0, isMobile: true });
+    expect(s1).toEqual({ nextScale: 1, nextLowStreak: 1, nextHighStreak: 0, changed: false });
+
+    const s2 = stepAdaptiveDprScale({ currentScale: s1.nextScale, measuredFps: 38, lowFpsStreak: s1.nextLowStreak, highFpsStreak: s1.nextHighStreak, isMobile: true });
+    expect(s2).toEqual({ nextScale: 0.88, nextLowStreak: 0, nextHighStreak: 0, changed: true });
+
+    const sFloor = stepAdaptiveDprScale({ currentScale: 0.76, measuredFps: 30, lowFpsStreak: 1, highFpsStreak: 0, isMobile: true });
+    expect(sFloor.nextScale).toBe(0.72);
+    expect(sFloor.changed).toBe(true);
+
+    const sRecover = stepAdaptiveDprScale({ currentScale: 0.88, measuredFps: 60, lowFpsStreak: 0, highFpsStreak: 5, isMobile: true });
+    expect(sRecover).toEqual({ nextScale: 0.96, nextLowStreak: 0, nextHighStreak: 0, changed: true });
+
+    const desktop = stepAdaptiveDprScale({ currentScale: 1, measuredFps: 25, lowFpsStreak: 1, highFpsStreak: 0, isMobile: false });
+    expect(desktop.nextScale).toBe(1);
+    expect(desktop.changed).toBe(false);
+
+    const batteryCap = stepAdaptiveDprScale({ currentScale: 1, measuredFps: 29, lowFpsStreak: 1, highFpsStreak: 0, isMobile: true, fpsCap: 30 });
+    expect(batteryCap.nextScale).toBe(1);
+    expect(batteryCap.changed).toBe(false);
+
+    const omega = new OmegaArena3D();
+    omega.setLowQuality(true);
+    const omegaPointLights: THREE.PointLight[] = [];
+    omega.group.traverse((obj) => {
+      if (obj instanceof THREE.PointLight) omegaPointLights.push(obj);
+    });
+    expect(omegaPointLights.length).toBeGreaterThan(0);
+    expect(omegaPointLights.every((l) => !l.visible)).toBe(true);
+    omega.setLowQuality(false);
+    expect(omegaPointLights.every((l) => l.visible)).toBe(true);
+    omega.dispose();
+
+    const rift = new RiftArena3D();
+    rift.setLowQuality(true);
+    const riftPointLights: THREE.PointLight[] = [];
+    rift.group.traverse((obj) => {
+      if (obj instanceof THREE.PointLight) riftPointLights.push(obj);
+    });
+    expect(riftPointLights.length).toBeGreaterThan(0);
+    expect(riftPointLights.every((l) => !l.visible)).toBe(true);
+    rift.dispose();
   });
 
   it('gives novel tier Twin-equivalent 3D AoE/blitz parity without creating custom back-attachments', () => {
@@ -5732,12 +5683,9 @@ describe('Pure 3D Mine World', () => {
     const spritePivot = new THREE.Group();
     const blitzHeroPivot = new THREE.Group();
     const back = createChibiBackAttachments(marshal.id, 1.8, spritePivot, blitzHeroPivot, 'novel', marshal.accentColor);
-    expect(back.omegaAuraGroup).not.toBeNull();
-    expect(back.omegaHaloMesh).not.toBeNull();
-    expect(back.roninFanKatanas.length).toBe(6);
-    expect(back.twinCustomMats.length).toBeGreaterThanOrEqual(2);
+    expect(back.omegaAuraGroup).toBeNull();
     const marshalSprite = new ChibiSprite3D(marshal);
-    expect(marshalSprite.group.getObjectByName('chibiBackAttachmentGroup')).toBeDefined();
+    expect(marshalSprite.group.getObjectByName('chibiBackAttachmentGroup')).toBeUndefined();
     marshalSprite.update(0.05, 0.1, new THREE.PerspectiveCamera(45, 1, 0.1, 100));
     marshalSprite.dispose();
 
@@ -5919,12 +5867,9 @@ describe('Pure 3D Mine World', () => {
     const spritePivot = new THREE.Group();
     const blitzHeroPivot = new THREE.Group();
     const back = createChibiBackAttachments(aurelia.id, 1.8, spritePivot, blitzHeroPivot, 'novel', aurelia.accentColor);
-    expect(back.omegaAuraGroup).not.toBeNull();
-    expect(back.omegaHaloMesh).not.toBeNull();
-    expect(back.roninFanKatanas.length).toBe(6);
-    expect(back.twinCustomMats.length).toBeGreaterThanOrEqual(2);
+    expect(back.omegaAuraGroup).toBeNull();
     const aureliaSprite = new ChibiSprite3D(aurelia);
-    expect(aureliaSprite.group.getObjectByName('chibiBackAttachmentGroup')).toBeDefined();
+    expect(aureliaSprite.group.getObjectByName('chibiBackAttachmentGroup')).toBeUndefined();
     aureliaSprite.update(0.05, 0.1, new THREE.PerspectiveCamera(45, 1, 0.1, 100));
     aureliaSprite.dispose();
 
@@ -6075,12 +6020,9 @@ describe('Pure 3D Mine World', () => {
     const spritePivot = new THREE.Group();
     const blitzHeroPivot = new THREE.Group();
     const back = createChibiBackAttachments(witch.id, 1.8, spritePivot, blitzHeroPivot, 'novel', witch.accentColor);
-    expect(back.omegaAuraGroup).not.toBeNull();
-    expect(back.omegaHaloMesh).not.toBeNull();
-    expect(back.roninFanKatanas.length).toBe(8);
-    expect(back.twinCustomMats.length).toBeGreaterThanOrEqual(2);
+    expect(back.omegaAuraGroup).toBeNull();
     const witchSprite = new ChibiSprite3D(witch);
-    expect(witchSprite.group.getObjectByName('chibiBackAttachmentGroup')).toBeDefined();
+    expect(witchSprite.group.getObjectByName('chibiBackAttachmentGroup')).toBeUndefined();
     witchSprite.update(0.05, 0.1, new THREE.PerspectiveCamera(45, 1, 0.1, 100));
     witchSprite.dispose();
 
@@ -6125,5 +6067,61 @@ describe('Pure 3D Mine World', () => {
     for (let i = 0; i < 30; i++) pool.update(0.05, cam);
     expect(impactCalls).toBe(1);
     pool.dispose();
+  });
+
+  it('keeps HUD icons free of GPU drop-shadow filters, sets mobile skill slash caps, and skips distant tower castShadow', async () => {
+    const hudHtml = hudIconHtml('gem', 24, 'Gem');
+    const pickHtml = pickaxeIconHtml('starter', 32);
+    const oreHtml = oreIconSvg('#fbbf24', '#f59e0b', 'legendary', '', 'amber');
+    expect(hudHtml).not.toContain('drop-shadow');
+    expect(pickHtml).not.toContain('drop-shadow');
+    expect(oreHtml).not.toContain('drop-shadow');
+
+    const { CrimsonRoninSkillVfxPool } = await import('../src/game3d/skills/crimsonRoninSkillVfx3D');
+    const { ChronosImperatorSkillVfxPool } = await import('../src/game3d/skills/chronosImperatorSkillVfx3D');
+    const ronin = new CrimsonRoninSkillVfxPool();
+    ronin.setLowQuality(true);
+    const roninLattice = ronin.getMaterials().filter((m) => 'uMaxSlashes' in m.uniforms);
+    expect(roninLattice.length).toBeGreaterThan(0);
+    for (const m of roninLattice) expect(m.uniforms.uMaxSlashes.value).toBe(6);
+    ronin.setLowQuality(false);
+    for (const m of roninLattice) expect(m.uniforms.uMaxSlashes.value).toBe(12);
+    ronin.dispose();
+
+    const chronos = new ChronosImperatorSkillVfxPool();
+    chronos.setLowQuality(true);
+    const chronosLattice = chronos.getMaterials().filter((m) => 'uMaxSlashes' in m.uniforms);
+    expect(chronosLattice.length).toBeGreaterThan(0);
+    for (const m of chronosLattice) expect(m.uniforms.uMaxSlashes.value).toBe(6);
+    chronos.setLowQuality(false);
+    for (const m of chronosLattice) expect(m.uniforms.uMaxSlashes.value).toBe(12);
+    chronos.dispose();
+
+    const { buildTowerRuinedSkyscrapers } = await import('../src/game3d/TowerCitySkyscrapers3D');
+    const skyGroup = new THREE.Group();
+    const dummyStd = new THREE.MeshStandardMaterial();
+    const skyOwnedTex: THREE.Texture[] = [];
+    buildTowerRuinedSkyscrapers({
+      group: skyGroup,
+      ownedTextures: skyOwnedTex,
+      flickers: [],
+      concreteMat: dummyStd,
+      concreteDarkMat: dummyStd,
+      rebarMat: dummyStd,
+      steelMat: dummyStd,
+      skyscraperMat: dummyStd,
+      skyscraperAltMat: dummyStd,
+    });
+    let skyscraperCasters = 0;
+    skyGroup.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh && (obj as THREE.Mesh).castShadow) skyscraperCasters += 1;
+    });
+    expect(skyscraperCasters).toBe(0);
+    skyGroup.traverse((obj) => {
+      const m = obj as THREE.Mesh;
+      if (m.isMesh && m.geometry) m.geometry.dispose();
+    });
+    for (const t of skyOwnedTex) t.dispose();
+    dummyStd.dispose();
   });
 });

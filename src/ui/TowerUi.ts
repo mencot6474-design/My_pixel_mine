@@ -258,7 +258,7 @@ export class TowerUi {
                           : 'bg-[#bae6fd] text-[#14111d]'
                     }">${previewDef.isFinalBoss ? 'FINAL BOSS 80' : previewDef.isBoss ? 'MILESTONE BOSS' : '9 WAVES + BOSS'}</span>
                   </div>
-                  <div class="text-[19px] font-black !text-white leading-tight drop-shadow-[0_2px_0_rgba(20,17,29,0.9)]">${previewDef.title} • 10 Waves</div>
+                  <div class="text-[19px] font-black !text-white leading-tight [text-shadow:0_2px_0_rgba(20,17,29,0.9)]">${previewDef.title} • 10 Waves</div>
                   <div class="mt-1 inline-flex items-center gap-1.5 rounded-lg border border-white/25 bg-black/45 px-2 py-0.5 text-[11.5px] font-black text-[#e9d5ff]">
                     <span>⚡ Anomaly: ${previewDef.anomaly.name}</span>
                     <span class="!text-white/85 font-bold">— ${previewDef.anomaly.desc}</span>
@@ -266,7 +266,7 @@ export class TowerUi {
                   <div class="text-[11px] font-bold !text-[#cbd5e1] mt-1">Waves 1–9: Break ${TOWER_ORE_ROCKS_PER_WAVE} ${previewDef.world.name} Ores/Wave • Wave 10: ${previewDef.isFinalBoss ? 'FINAL SPIRE OVERLORD' : 'Floor Boss'}</div>
                 </div>
                 <div class="shrink-0 w-16 h-16 rounded-xl border-2 border-[#14111d] bg-[#1e1b2e]/90 p-1.5 flex items-center justify-center @max-[560px]:hidden">
-                  <img class="w-full h-full object-contain drop-shadow-[0_3px_6px_rgba(0,0,0,0.65)]" src="${assetUrl('/hud/tower_boss.webp')}" alt="Spire Boss" draggable="false" />
+                  <img class="w-full h-full object-contain" src="${assetUrl('/hud/tower_boss.webp')}" alt="Spire Boss" draggable="false" />
                 </div>
               </div>
             </div>

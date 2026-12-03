@@ -142,7 +142,6 @@
     pointer-events: none;
     user-select: none;
     -webkit-user-drag: none;
-    filter: drop-shadow(0 2px 2px rgba(20, 17, 29, 0.25));
   }
 
   /* Shared Card Tile (Hotbar, Inventory, Index, Chest, Shop, Sell) */

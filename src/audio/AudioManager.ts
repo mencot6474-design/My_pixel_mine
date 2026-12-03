@@ -186,17 +186,25 @@ export class AudioManager {
     return this.sfxVolumeScale;
   }
 
+  public getEffectiveBgmVolume(): number {
+    return this.bgmVolume;
+  }
+
+  public getEffectiveSfxVolume(): number {
+    return this.sfxVolume;
+  }
+
   public setBgmVolumeScale(scale: number): void {
     if (!Number.isFinite(scale)) return;
     this.bgmVolumeScale = Math.max(0, Math.min(1, scale));
-    this.bgmVolume = this.baseBgmVolume * this.bgmVolumeScale;
+    this.bgmVolume = this.baseBgmVolume * (this.bgmVolumeScale * this.bgmVolumeScale);
     this.syncAudioState();
   }
 
   public setSfxVolumeScale(scale: number): void {
     if (!Number.isFinite(scale)) return;
     this.sfxVolumeScale = Math.max(0, Math.min(1, scale));
-    this.sfxVolume = this.baseSfxVolume * this.sfxVolumeScale;
+    this.sfxVolume = this.baseSfxVolume * (this.sfxVolumeScale * this.sfxVolumeScale);
     this.syncAudioState();
   }
 

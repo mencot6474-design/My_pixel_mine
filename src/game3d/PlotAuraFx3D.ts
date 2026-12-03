@@ -1,5 +1,56 @@
 import * as THREE from 'three';
+import { assetUrl } from '../game/AssetUrl';
+import { isMobileTouchDevice } from './MeshHelpers3D';
 import { loadPublicSpriteTexture } from './OreBillboard3D';
+
+const MOBILE_AURA_SHEET_MAX_W = 768;
+const MOBILE_AURA_SHEET_MAX_H = 384;
+const mobileAuraSheetCache = new Map<string, Promise<THREE.Texture>>();
+
+function loadEnchantAuraSheetTexture(enchantId: string): Promise<THREE.Texture> {
+  const publicPath = getEnchantAuraSheetUrl(enchantId);
+  if (!isMobileTouchDevice()) {
+    return loadPublicSpriteTexture(publicPath);
+  }
+  const url = assetUrl(publicPath);
+  const cached = mobileAuraSheetCache.get(url);
+  if (cached) return cached;
+
+  const promise = new Promise<THREE.Texture>((resolve, reject) => {
+    if (typeof Image === 'undefined' || typeof document === 'undefined') {
+      reject(new Error('No DOM Image available'));
+      return;
+    }
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      const targetW = Math.min(MOBILE_AURA_SHEET_MAX_W, Math.max(1, img.naturalWidth || MOBILE_AURA_SHEET_MAX_W));
+      const targetH = Math.min(MOBILE_AURA_SHEET_MAX_H, Math.max(1, img.naturalHeight || MOBILE_AURA_SHEET_MAX_H));
+      const canvas = document.createElement('canvas');
+      canvas.width = targetW;
+      canvas.height = targetH;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'medium';
+        ctx.drawImage(img, 0, 0, targetW, targetH);
+      }
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = THREE.ClampToEdgeWrapping;
+      tex.wrapT = THREE.ClampToEdgeWrapping;
+      tex.minFilter = THREE.LinearFilter;
+      tex.magFilter = THREE.LinearFilter;
+      tex.generateMipmaps = false;
+      tex.needsUpdate = true;
+      resolve(tex);
+    };
+    img.onerror = (err) => reject(err);
+    img.src = url;
+  });
+  mobileAuraSheetCache.set(url, promise);
+  return promise;
+}
 
 export const ENCHANT_SECONDARY_COLOR: Record<string, string> = {
   blazing: '#fde047',
@@ -567,7 +618,7 @@ export function createEnchantAuraSheetHandle(
   pivotGroup.add(mesh);
 
   let disposed = false;
-  void loadPublicSpriteTexture(getEnchantAuraSheetUrl(enchantId))
+  void loadEnchantAuraSheetTexture(enchantId)
     .then((tex) => {
       if (disposed) return;
       mat.uniforms.uMap.value = tex;

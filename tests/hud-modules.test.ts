@@ -513,6 +513,7 @@ describe('Tahap B HUD Modules', () => {
         sfxVolume: 1,
         showDamagePopups: true,
         cameraLocked: false,
+        fpsCap: 60,
       });
       expect(normalizeGameSettings({ bgmVolume: Number.NaN, sfxVolume: Number.POSITIVE_INFINITY })).toEqual(
         DEFAULT_GAME_SETTINGS
@@ -552,6 +553,7 @@ describe('Tahap B HUD Modules', () => {
         sfxVolume: 1,
         showDamagePopups: false,
         cameraLocked: true,
+        fpsCap: 60,
       });
       unsub();
     });
@@ -567,6 +569,8 @@ describe('Tahap B HUD Modules', () => {
       mgr.setSfxVolumeScale(0.25);
       expect(mgr.getBgmVolumeScale()).toBe(0.5);
       expect(mgr.getSfxVolumeScale()).toBe(0.25);
+      expect(mgr.getEffectiveBgmVolume()).toBeCloseTo(0.28 * 0.25, 6);
+      expect(mgr.getEffectiveSfxVolume()).toBeCloseTo(0.58 * 0.0625, 6);
 
       mgr.setBgmVolumeScale(-1);
       mgr.setSfxVolumeScale(3);
@@ -606,6 +610,7 @@ describe('Tahap B HUD Modules', () => {
       expect(html).toContain('40%');
       expect(html).toContain('data-settings-action="toggle-mute"');
       expect(html).toContain('data-settings-action="toggle-dmg-popups"');
+      expect(html).toContain('data-settings-action="toggle-fps-cap"');
       expect(html).toContain('OFF');
       expect(html).toContain('h-auto');
     });

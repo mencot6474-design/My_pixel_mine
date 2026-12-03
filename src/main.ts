@@ -518,6 +518,7 @@ async function bootstrap(): Promise<void> {
     audio.setBgmVolumeScale(s.bgmVolume);
     audio.setSfxVolumeScale(s.sfxVolume);
     scene.setGraphicsQuality(s.graphicsQuality);
+    scene.setFpsCap(s.fpsCap);
     scene.setCameraLocked(s.cameraLocked);
     document.body.classList.toggle('mam-quality-low', s.graphicsQuality === 'low');
   };
@@ -579,11 +580,14 @@ async function bootstrap(): Promise<void> {
 
   audio.setSceneMode('mine');
   cgLoadingStop();
-  if (!document.hidden) {
+  if (document.hidden) {
+    scene.setPageHidden(true);
+  } else {
     cgGameplayStart();
   }
 
   document.addEventListener('visibilitychange', () => {
+    scene.setPageHidden(document.hidden);
     if (document.hidden) {
       gameState.touchSaveTimestamp();
       cgGameplayStop();

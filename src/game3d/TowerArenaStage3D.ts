@@ -48,8 +48,6 @@ export interface TowerArenaStageParts {
   eclipseCoronaMat: THREE.MeshBasicMaterial;
   eclipseHaloMat: THREE.MeshBasicMaterial;
   aiWireframeSphere: THREE.Mesh;
-  aiGyroRing1: THREE.Mesh;
-  aiGyroRing2: THREE.Mesh;
 }
 
 export function createBossLightningArcGeometry(
@@ -180,38 +178,11 @@ export function buildTowerArenaStage(ctx: TowerArenaStageCtx): TowerArenaStagePa
       })
     );
 
-    // Counter-rotating cyber-gyroscope data rings around the AI Core
-    const aiGyroRing1 = new THREE.Mesh(
-      new THREE.TorusGeometry(4.2, 0.065, 8, 64),
-      new THREE.MeshBasicMaterial({
-        color: 0xe879f9,
-        transparent: true,
-        opacity: 0.82,
-        blending: THREE.AdditiveBlending,
-        fog: false,
-      })
-    );
-    aiGyroRing1.rotation.x = 0.42;
-
-    const aiGyroRing2 = new THREE.Mesh(
-      new THREE.TorusGeometry(4.75, 0.05, 8, 64),
-      new THREE.MeshBasicMaterial({
-        color: 0x38bdf8,
-        transparent: true,
-        opacity: 0.72,
-        blending: THREE.AdditiveBlending,
-        fog: false,
-      })
-    );
-    aiGyroRing2.rotation.y = 0.55;
-
     eclipseGroup.add(
       eclipseOuterHalo,
       aiCoreSphere,
       aiWireframeSphere,
-      eclipseCoronaRing,
-      aiGyroRing1,
-      aiGyroRing2
+      eclipseCoronaRing
     );
     ctx.group.add(eclipseGroup);
 
@@ -411,8 +382,6 @@ export function buildTowerArenaStage(ctx: TowerArenaStageCtx): TowerArenaStagePa
     eclipseCoronaMat,
     eclipseHaloMat,
     aiWireframeSphere,
-    aiGyroRing1,
-    aiGyroRing2,
   };
 }
 

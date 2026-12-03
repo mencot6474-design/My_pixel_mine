@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { isMobileTouchDevice } from '../MeshHelpers3D';
 import { createRoninKatanaGeometry } from '../MeshFxOmegaShaders3D';
 import type { TierVfxHooks, WorldPoint3 } from '../TierMotionPath3D';
 
@@ -100,6 +101,7 @@ function createAtomicSlashLatticeShaderMaterial(): THREE.ShaderMaterial {
       uProgress: { value: 0.0 },
       uTime: { value: 0.0 },
       uLayerSeed: { value: 0.0 },
+      uMaxSlashes: { value: isMobileTouchDevice() ? 6.0 : 12.0 },
       uColor: { value: new THREE.Color('#ef4444') },
       uCoreColor: { value: new THREE.Color('#fbbf24') },
     },
@@ -114,6 +116,7 @@ function createAtomicSlashLatticeShaderMaterial(): THREE.ShaderMaterial {
       uniform float uProgress;
       uniform float uTime;
       uniform float uLayerSeed;
+      uniform float uMaxSlashes;
       uniform vec3 uColor;
       uniform vec3 uCoreColor;
       varying vec2 vUv;
@@ -142,11 +145,12 @@ function createAtomicSlashLatticeShaderMaterial(): THREE.ShaderMaterial {
         float stanceGlint = atomicLine(p, 0.32 + uLayerSeed * 0.5, 0.0, uTime * 8.0)
           * smoothstep(0.02, 0.14, uProgress) * (1.0 - smoothstep(0.16, 0.24, uProgress));
 
-        // Phase 2 (0.14 - 0.50): 12 ultra-fast crisscrossing Atomic Slash razor lines
+        // Phase 2 (0.14 - 0.50): 6 (mobile/low) to 12 ultra-fast crisscrossing Atomic Slash razor lines
         float flurrySum = 0.0;
         float coreSum = 0.0;
         float tick = floor(uTime * 34.0);
         for (int i = 0; i < 12; i++) {
+          if (float(i) >= uMaxSlashes) break;
           float fi = float(i);
           float triggerT = 0.14 + fi * 0.011;
           float activeWin = smoothstep(triggerT - 0.02, triggerT + 0.01, uProgress);
@@ -166,6 +170,9 @@ function createAtomicSlashLatticeShaderMaterial(): THREE.ShaderMaterial {
           flurrySum += glow * w;
           coreSum += core * w;
         }
+        float intensityBoost = uMaxSlashes < 11.5 ? 1.35 : 1.0;
+        flurrySum *= intensityBoost;
+        coreSum *= intensityBoost;
 
         // Phase 3 (0.24 - 0.50): Delayed Kiri-Sute detonation flash & outer cut ring
         float strikePop = 1.0 - pow(1.0 - clamp((uProgress - 0.24) / 0.26, 0.0, 1.0), 3.0);
@@ -493,6 +500,12 @@ export class CrimsonRoninSkillVfxPool {
 
   public setLowQuality(low: boolean): void {
     this.lowQuality = low;
+    const maxSlashes = low || isMobileTouchDevice() ? 6.0 : 12.0;
+    for (let i = 0; i < this.instances.length; i++) {
+      for (const m of this.instances[i].latticeMats) {
+        m.uniforms.uMaxSlashes.value = maxSlashes;
+      }
+    }
   }
 
   public getMaterials(): THREE.ShaderMaterial[] {

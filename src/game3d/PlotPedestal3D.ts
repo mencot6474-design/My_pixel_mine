@@ -57,6 +57,7 @@ export class PlotPedestal3D {
   private readonly holoDiscMat: THREE.MeshBasicMaterial;
   private readonly thrusterBeamOuterMat: THREE.ShaderMaterial;
   private readonly thrusterBeamCoreMat: THREE.ShaderMaterial;
+  private readonly thrusterBeamOuterMesh: THREE.Mesh;
   private readonly holoProjOuterMat: THREE.MeshBasicMaterial;
   private readonly holoProjInnerMat: THREE.MeshBasicMaterial;
   private readonly holoProjOuterMesh: THREE.Mesh;
@@ -298,11 +299,11 @@ export class PlotPedestal3D {
 
     // Layered Holographic Anti-Grav Projector Beam + Dual Counter-Rotating Holo Rings underneath podium
     this.thrusterBeamOuterMat = createThrusterBeamShaderMaterial('#22d3ee', 0.44);
-    const thrusterBeamOuter = new THREE.Mesh(
+    this.thrusterBeamOuterMesh = new THREE.Mesh(
       new THREE.CylinderGeometry(0.24, 0.58, 0.56, 20, 1, true),
       this.thrusterBeamOuterMat
     );
-    thrusterBeamOuter.position.y = -0.64;
+    this.thrusterBeamOuterMesh.position.y = -0.64;
 
     this.thrusterBeamCoreMat = createThrusterBeamShaderMaterial('#e0f2fe', 0.62);
     const thrusterBeamCore = new THREE.Mesh(
@@ -347,7 +348,7 @@ export class PlotPedestal3D {
     this.podiumBodyGroup.add(
       thrusterKeel,
       thrusterEmitter,
-      thrusterBeamOuter,
+      this.thrusterBeamOuterMesh,
       thrusterBeamCore,
       this.holoProjOuterMesh,
       this.holoProjInnerMesh
@@ -366,7 +367,7 @@ export class PlotPedestal3D {
       this.podiumBodyGroup,
       new Set<THREE.Object3D>([
         holoLensDisc,
-        thrusterBeamOuter,
+        this.thrusterBeamOuterMesh,
         thrusterBeamCore,
         this.holoProjOuterMesh,
         this.holoProjInnerMesh,
@@ -532,6 +533,7 @@ export class PlotPedestal3D {
     if (this.auraMotePoints) {
       this.auraMotePoints.visible = !low;
     }
+    this.thrusterBeamOuterMesh.visible = !low;
     this.holoProjInnerMesh.visible = !low;
   }
 
@@ -671,9 +673,11 @@ export class PlotPedestal3D {
       this.syncUnderHoloColors();
     }
     const beamBoost = feverScale * 0.08;
-    this.thrusterBeamOuterMat.uniforms.uTime.value = elapsed + this.index * 0.7;
-    this.thrusterBeamOuterMat.uniforms.uOpacity.value =
-      (this.hovered ? 0.56 : 0.42) + this.castRingPulse * 0.28 + beamBoost + pulseWave;
+    if (!this.lowQuality) {
+      this.thrusterBeamOuterMat.uniforms.uTime.value = elapsed + this.index * 0.7;
+      this.thrusterBeamOuterMat.uniforms.uOpacity.value =
+        (this.hovered ? 0.56 : 0.42) + this.castRingPulse * 0.28 + beamBoost + pulseWave;
+    }
     this.thrusterBeamCoreMat.uniforms.uTime.value = elapsed * 1.2 + this.index * 0.7;
     this.thrusterBeamCoreMat.uniforms.uOpacity.value =
       (this.hovered ? 0.74 : 0.58) + this.castRingPulse * 0.3 + beamBoost + pulseWave;
@@ -681,15 +685,17 @@ export class PlotPedestal3D {
     const ringBoost = feverScale * 0.07;
     this.holoProjOuterMat.opacity = (this.hovered ? 0.78 : 0.56) + this.castRingPulse * 0.25 + ringBoost;
     this.holoProjOuterMesh.rotation.z = elapsed * 0.48 * ringSpinMult + this.index;
-    this.holoProjInnerMat.opacity = (this.hovered ? 0.6 : 0.4) + this.castRingPulse * 0.25 + ringBoost;
     if (!this.lowQuality) {
+      this.holoProjInnerMat.opacity = (this.hovered ? 0.6 : 0.4) + this.castRingPulse * 0.25 + ringBoost;
       this.holoProjInnerMesh.rotation.z = -elapsed * 0.76 * ringSpinMult - this.index;
     }
     const targetScale = (this.hovered ? 1.06 : 1) * PLOT_PODIUM_SCALE;
     this.tmpScale.set(targetScale, PLOT_PODIUM_SCALE, targetScale);
     this.group.scale.lerp(this.tmpScale, Math.min(1, safeDt * 12));
-    this.labelSprite.scale.x = 2.72 / Math.max(0.01, this.group.scale.x);
-    this.labelSprite.scale.y = 1.12 / Math.max(0.01, this.group.scale.y);
+    if (this.labelSprite.visible) {
+      this.labelSprite.scale.x = 2.72 / Math.max(0.01, this.group.scale.x);
+      this.labelSprite.scale.y = 1.12 / Math.max(0.01, this.group.scale.y);
+    }
     if (this.chibiSprite && camera) {
       this.chibiSprite.update(safeDt, elapsed, camera);
     }

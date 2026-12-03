@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { mergeSimpleGeos } from './MeshHelpers3D';
-export * from './MeshFxFusionBackShaders3D';
 
 export type FusionChibiVariant =
   | 'glitch-cheshire'
@@ -571,72 +570,6 @@ export function createChronoCrystallisPropGeometry(): THREE.BufferGeometry {
     const tooth = new THREE.BoxGeometry(0.11, 0.08, 0.14);
     tooth.rotateY(-ang);
     tooth.translate(Math.cos(ang) * 0.72, -0.15, Math.sin(ang) * 0.72);
-    parts.push(tooth);
-  }
-  return mergeSimpleGeos(parts);
-}
-
-/** Chrono Crystallis Back-Shader 1: Roman Numeral Golden Clock-Halo Disc shader. */
-export function createChronoCrystallisClockHaloBackShaderMaterial(): THREE.ShaderMaterial {
-  return buildFusionFloorSealMaterial('#fbbf24', '#38bdf8', `
-    void main() {
-      vec2 p = (vUv - 0.5) * 2.0;
-      float r = length(p);
-      if (r > 1.0) discard;
-      float ang = atan(p.y, p.x);
-
-      float outerRing = smoothstep(0.022, 0.0, abs(r - 0.86));
-      float innerRing = smoothstep(0.018, 0.0, abs(r - 0.62));
-      float spikes = smoothstep(0.52, 0.92, cos(ang * 12.0 - uTime * 0.45)) * smoothstep(0.84, 0.99, r) * smoothstep(1.0, 0.90, r);
-      float romanTicks = smoothstep(0.68, 0.96, cos((ang + uTime * 0.25) * 12.0)) * smoothstep(0.63, 0.67, r) * smoothstep(0.85, 0.81, r);
-      float runes = smoothstep(0.80, 0.98, sin(ang * 24.0 - uTime * 1.8)) * smoothstep(0.03, 0.0, abs(r - 0.50));
-
-      float mask = clamp(outerRing + innerRing + spikes + romanTicks + runes, 0.0, 1.0);
-      float auraBg = smoothstep(0.88, 0.35, r) * 0.26;
-      float alpha = clamp(max(mask, auraBg) * smoothstep(1.0, 0.92, r) * uOpacity, 0.0, 0.98);
-      if (alpha < 0.015) discard;
-
-      vec3 col = vec3(0.03, 0.08, 0.18) * auraBg + uColor * (outerRing * 1.45 + spikes * 1.55 + romanTicks * 1.35);
-      col += uCoreColor * (innerRing * 1.35 + runes * 1.2);
-      gl_FragColor = vec4(col, alpha);
-    }
-  `);
-}
-
-/** Chrono Crystallis Back-Shader 2: Faceted Cyan Time-Crystal & Gilded Cogwheel Back Shader. */
-export function createChronoCrystallisShardBackShaderMaterial(): THREE.ShaderMaterial {
-  return createChronoCrystallisPropShaderMaterial();
-}
-
-/** Custom 3D Tapered Time-Crystal Shard geometry for Chrono Crystallis back crown fan. */
-export function createChronoCrystallisCrystalShardGeometry(): THREE.BufferGeometry {
-  const parts: THREE.BufferGeometry[] = [];
-  const mainShard = new THREE.OctahedronGeometry(0.28, 0);
-  mainShard.scale(0.58, 1.78, 0.42);
-  mainShard.translate(0, 0.42, 0);
-  parts.push(mainShard);
-
-  const collar = new THREE.BoxGeometry(0.18, 0.06, 0.12);
-  collar.translate(0, -0.02, 0);
-  parts.push(collar);
-  return mergeSimpleGeos(parts);
-}
-
-/** Custom 3D Brass Cogwheel geometry for Chrono Crystallis back attachment. */
-export function createChronoCrystallisBrassGearGeometry(): THREE.BufferGeometry {
-  const parts: THREE.BufferGeometry[] = [];
-  parts.push(new THREE.TorusGeometry(0.42, 0.045, 6, 20));
-  parts.push(new THREE.TorusGeometry(0.18, 0.03, 6, 14));
-  for (let i = 0; i < 3; i++) {
-    const spoke = new THREE.BoxGeometry(0.8, 0.04, 0.035);
-    spoke.rotateZ((i / 3) * Math.PI);
-    parts.push(spoke);
-  }
-  for (let i = 0; i < 10; i++) {
-    const a = (i / 10) * Math.PI * 2;
-    const tooth = new THREE.BoxGeometry(0.08, 0.12, 0.045);
-    tooth.translate(0, 0.49, 0);
-    tooth.rotateZ(a);
     parts.push(tooth);
   }
   return mergeSimpleGeos(parts);

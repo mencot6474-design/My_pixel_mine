@@ -235,6 +235,8 @@ export class OmegaArena3D {
 
   public setLowQuality(low: boolean): void {
     this.lowQuality = low;
+    this.shrineLight.visible = !low;
+    this.squadFillLight.visible = !low;
     this.impactFx.setLowQuality(low);
     this.projectiles.setLowQuality(low);
     this.tierVfx.setLowQuality(low);

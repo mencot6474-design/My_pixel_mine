@@ -65,20 +65,16 @@ export function addPlazaDistantSkyline(opts: {
   const skylineBaseY = -36.0;
   const facadeTex = getSkyscraperVariantTexture('megacorp', '#7dd3fc');
   const shaftGeo = createSkyscraperShaftGeometry();
-  const shaftMat = new THREE.MeshStandardMaterial({
+  const shaftMat = new THREE.MeshLambertMaterial({
     color: 0x223052,
     map: facadeTex,
     emissive: 0x38bdf8,
     emissiveMap: facadeTex,
     emissiveIntensity: 0.68,
-    roughness: 0.58,
-    metalness: 0.24,
     flatShading: true,
   });
-  const roofMat = new THREE.MeshStandardMaterial({
+  const roofMat = new THREE.MeshLambertMaterial({
     color: 0x162038,
-    roughness: 0.64,
-    metalness: 0.38,
     flatShading: true,
   });
   const trimGeo = new THREE.RingGeometry(0.41, 0.49, 4);
@@ -91,12 +87,10 @@ export function addPlazaDistantSkyline(opts: {
     opacity: 0.86,
   });
   const spireGeo = new THREE.CylinderGeometry(0.03, 0.09, 1, 6);
-  const spireMat = new THREE.MeshStandardMaterial({
+  const spireMat = new THREE.MeshLambertMaterial({
     color: 0x52688a,
     emissive: 0x38bdf8,
     emissiveIntensity: 0.35,
-    roughness: 0.35,
-    metalness: 0.55,
     flatShading: true,
   });
   const beaconGeo = new THREE.OctahedronGeometry(0.15, 0);

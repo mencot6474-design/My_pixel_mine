@@ -42,7 +42,7 @@ export function oreIconSvg(
   const inferredId = oreId || (idSeed.includes('_') ? idSeed.slice(idSeed.lastIndexOf('_') + 1) : idSeed);
   if (ORE_ART_IDS.has(inferredId)) {
     const artUrl = assetUrl(`/ores/${inferredId}.webp`);
-    return `<img class="mam-3d-icon drop-shadow-[0_4px_10px_rgba(0,0,0,0.55)]" src="${artUrl}" width="64" height="64" alt="${inferredId}" />`;
+    return `<img class="mam-3d-icon" src="${artUrl}" width="64" height="64" alt="${inferredId}" />`;
   }
   const url3d = get3dOreIconUrl(color, secondary, rarity, inferredId);
   if (url3d) {
@@ -201,12 +201,12 @@ export const HUD_ICONS = {
 
 export function towerIconHtml(sizePx = 22): string {
   const artUrl = assetUrl('/hud/tower.webp');
-  return `<img class="mam-3d-icon drop-shadow-[0_3px_8px_rgba(0,0,0,0.55)]" src="${artUrl}" width="${sizePx}" height="${sizePx}" alt="Gem Tower" />`;
+  return `<img class="mam-3d-icon" src="${artUrl}" width="${sizePx}" height="${sizePx}" alt="Gem Tower" />`;
 }
 
 export function riftShardIconHtml(sizePx = 18, alt = 'Rift Shard'): string {
   const artUrl = assetUrl('/hud/rift_shard.webp');
-  return `<img class="mam-3d-icon" src="${artUrl}" width="${sizePx}" height="${sizePx}" alt="${alt}" style="width:${sizePx}px;height:${sizePx}px;object-fit:contain;display:inline-block;vertical-align:middle;filter:drop-shadow(0 2px 5px rgba(0,0,0,0.55));flex-shrink:0;" draggable="false" />`;
+  return `<img class="mam-3d-icon" src="${artUrl}" width="${sizePx}" height="${sizePx}" alt="${alt}" style="width:${sizePx}px;height:${sizePx}px;object-fit:contain;display:inline-block;vertical-align:middle;flex-shrink:0;" draggable="false" />`;
 }
 
 /** Crisp crimson-gold Omega crest SVG for Victory/Forge slots, Duel Sanctum modal plaque, and Plaza dock button. */
@@ -242,7 +242,7 @@ export function hudIconHtml(key: keyof typeof HUD_ICONS & Hud3dIconKey, sizePx: 
   }
   if (HUD_ART_KEYS.has(key)) {
     const artUrl = assetUrl(`/hud/${key}.webp`);
-    return `<img class="mam-3d-icon drop-shadow-[0_3px_8px_rgba(0,0,0,0.55)]" src="${artUrl}" width="${sizePx}" height="${sizePx}" alt="${alt}" />`;
+    return `<img class="mam-3d-icon" src="${artUrl}" width="${sizePx}" height="${sizePx}" alt="${alt}" />`;
   }
   const url3d = get3dHudIconUrl(key);
   if (url3d) {
@@ -254,13 +254,13 @@ export function hudIconHtml(key: keyof typeof HUD_ICONS & Hud3dIconKey, sizePx: 
 export function pickaxeIconHtml(pickaxeId: string, sizePx: number, alt = 'Pickaxe'): string {
   const safeId = PICKAXE_ART_IDS.has(pickaxeId) ? pickaxeId : 'starter';
   const artUrl = assetUrl(`/pickaxes/${safeId}.webp`);
-  return `<img class="mam-3d-icon drop-shadow-[0_4px_10px_rgba(0,0,0,0.55)]" src="${artUrl}" width="${sizePx}" height="${sizePx}" alt="${alt}" />`;
+  return `<img class="mam-3d-icon" src="${artUrl}" width="${sizePx}" height="${sizePx}" alt="${alt}" />`;
 }
 
 export function gemPotionIconHtml(potionId: string, sizePx: number, alt = 'Potion', color = '#38bdf8'): string {
   if (POTION_ART_IDS.has(potionId)) {
     const artUrl = assetUrl(`/potions/${potionId}.webp`);
-    return `<img class="mam-3d-icon drop-shadow-[0_4px_10px_rgba(0,0,0,0.55)]" src="${artUrl}" width="${sizePx}" height="${sizePx}" alt="${alt}" />`;
+    return `<img class="mam-3d-icon" src="${artUrl}" width="${sizePx}" height="${sizePx}" alt="${alt}" />`;
   }
   return otherItemSvg('potion', color);
 }
@@ -268,7 +268,7 @@ export function gemPotionIconHtml(potionId: string, sizePx: number, alt = 'Potio
 export function enchantAuraIconHtml(enchantId: string, color: string, sizePx: number, alt = 'Aura'): string {
   if (ENCHANT_ART_IDS.has(enchantId)) {
     const artUrl = assetUrl(`/enchants/${enchantId}.webp`);
-    return `<img class="mam-3d-icon drop-shadow-[0_3px_8px_rgba(0,0,0,0.55)]" src="${artUrl}" width="${sizePx}" height="${sizePx}" alt="${alt}" />`;
+    return `<img class="mam-3d-icon" src="${artUrl}" width="${sizePx}" height="${sizePx}" alt="${alt}" />`;
   }
   return `<svg viewBox="0 0 40 40" width="${sizePx}" height="${sizePx}" aria-hidden="true">
     <circle cx="20" cy="20" r="16" fill="${color}" opacity="0.22" stroke="${color}" stroke-width="2.5"/>
@@ -278,13 +278,13 @@ export function enchantAuraIconHtml(enchantId: string, color: string, sizePx: nu
 
 export function enchantDiceIconHtml(sizePx = 34): string {
   const artUrl = assetUrl('/enchants/enchant_dice.webp');
-  return `<img class="mam-3d-icon shrink-0 drop-shadow-[0_3px_8px_rgba(0,0,0,0.55)]" src="${artUrl}" width="${sizePx}" height="${sizePx}" style="width:${sizePx}px;height:${sizePx}px" alt="Dice" />`;
+  return `<img class="mam-3d-icon shrink-0" src="${artUrl}" width="${sizePx}" height="${sizePx}" style="width:${sizePx}px;height:${sizePx}px" alt="Dice" />`;
 }
 
 export function weatherIconHtml(weatherId: WeatherId, sizePx = 38, alt = 'Weather'): string {
   if (WEATHER_ART_IDS.has(weatherId)) {
     const artUrl = assetUrl(`/weathers/${weatherId}.webp`);
-    return `<img class="mam-3d-icon drop-shadow-[0_3px_8px_rgba(0,0,0,0.55)]" src="${artUrl}" width="${sizePx}" height="${sizePx}" alt="${alt}" />`;
+    return `<img class="mam-3d-icon" src="${artUrl}" width="${sizePx}" height="${sizePx}" alt="${alt}" />`;
   }
   switch (weatherId) {
     case 'light_rain':
@@ -337,16 +337,16 @@ const RESEARCH_ART_FILE_MAP: Record<ResearchIconKind, string> = {
 
 export function researchIconHtml(kind: ResearchIconKind, sizePx: number, _accent = '#38bdf8'): string {
   if (kind === 'gemGain') {
-    return `<img class="mam-3d-icon drop-shadow-[0_3px_8px_rgba(0,0,0,0.65)]" src="${assetUrl('/hud/gem.webp')}" width="${sizePx}" height="${sizePx}" alt="${kind}" draggable="false" />`;
+    return `<img class="mam-3d-icon" src="${assetUrl('/hud/gem.webp')}" width="${sizePx}" height="${sizePx}" alt="${kind}" draggable="false" />`;
   }
   const file = RESEARCH_ART_FILE_MAP[kind] ?? 'ore_deposit';
   const artUrl = assetUrl(`/research/${file}.webp`);
-  return `<img class="mam-3d-icon drop-shadow-[0_3px_8px_rgba(0,0,0,0.65)]" src="${artUrl}" width="${sizePx}" height="${sizePx}" alt="${kind}" draggable="false" />`;
+  return `<img class="mam-3d-icon" src="${artUrl}" width="${sizePx}" height="${sizePx}" alt="${kind}" draggable="false" />`;
 }
 
 export function meteorIconHtml(weatherId: WeatherId = 'celestial', sizePx = 20, alt = 'Meteor'): string {
   const src = assetUrl(`/meteors/${weatherId}.webp`);
-  return `<img src="${src}" width="${sizePx}" height="${sizePx}" alt="${alt}" style="width:${sizePx}px;height:${sizePx}px;object-fit:contain;display:inline-block;vertical-align:middle;filter:drop-shadow(0 2px 4px rgba(0,0,0,0.65));flex-shrink:0;" draggable="false" />`;
+  return `<img src="${src}" width="${sizePx}" height="${sizePx}" alt="${alt}" style="width:${sizePx}px;height:${sizePx}px;object-fit:contain;display:inline-block;vertical-align:middle;flex-shrink:0;" draggable="false" />`;
 }
 
 export function spireCoinIconHtml(sizePx = 18): string {

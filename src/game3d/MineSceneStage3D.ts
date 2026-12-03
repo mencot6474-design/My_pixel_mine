@@ -6,7 +6,7 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { createCyberCargoPod, type ProceduralChestHandle } from './CyberCargoPod3D';
 import { createRiftGate3D, type RiftGateHandle } from './RiftGate3D';
-import { configureSceneTextureSharpness } from './MeshHelpers3D';
+import { configureSceneTextureSharpness, isMobileTouchDevice } from './MeshHelpers3D';
 import { ImpactFrameShader } from './MeshFx3D';
 import type { MineEnvironment3D } from './MineEnvironment3D';
 import {
@@ -428,12 +428,7 @@ export function stepMineSceneCamera(ctx: {
 
 }
 
-export function isMobileTouchDevice(): boolean {
-  return (
-    typeof window !== 'undefined' &&
-    Boolean(window.matchMedia?.('(pointer: coarse)').matches || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent))
-  );
-}
+export { isMobileTouchDevice };
 
 /** Computes the effective WebGL pixel ratio capped for Low preset and mobile touch devices. */
 export function computeEffectivePixelRatio(
@@ -447,7 +442,86 @@ export function computeEffectivePixelRatio(
   return Math.min(safeDpr, cap);
 }
 
-/** Initializes WebGLRenderer, EffectComposer passes, and primary scene lights. */
+/**
+ * Adjusts a mobile dynamic resolution scale multiplier based on sustained FPS samples.
+ * Steps down quickly on drops below 44 FPS and recovers gradually above 56 FPS.
+ */
+export function stepAdaptiveDprScale(opts: {
+  currentScale: number;
+  measuredFps: number;
+  lowFpsStreak: number;
+  highFpsStreak: number;
+  isMobile: boolean;
+  fpsCap?: 30 | 60;
+}): { nextScale: number; nextLowStreak: number; nextHighStreak: number; changed: boolean } {
+  const scale = Number.isFinite(opts.currentScale) ? Math.max(0.72, Math.min(1, opts.currentScale)) : 1;
+  if (!opts.isMobile || !Number.isFinite(opts.measuredFps)) {
+    return { nextScale: 1, nextLowStreak: 0, nextHighStreak: 0, changed: scale !== 1 };
+  }
+
+  const lowThreshold = opts.fpsCap === 30 ? 24 : 44;
+  const highThreshold = opts.fpsCap === 30 ? 28 : 56;
+
+  if (opts.measuredFps < lowThreshold) {
+    const nextLow = opts.lowFpsStreak + 1;
+    if (nextLow >= 2) {
+      const nextScale = Math.max(0.72, Math.round((scale - 0.12) * 100) / 100);
+      return {
+        nextScale,
+        nextLowStreak: 0,
+        nextHighStreak: 0,
+        changed: nextScale !== scale,
+      };
+    }
+    return { nextScale: scale, nextLowStreak: nextLow, nextHighStreak: 0, changed: false };
+  }
+
+  if (opts.measuredFps >= highThreshold && scale < 1) {
+    const nextHigh = opts.highFpsStreak + 1;
+    if (nextHigh >= 6) {
+      const nextScale = Math.min(1, Math.round((scale + 0.08) * 100) / 100);
+      return {
+        nextScale,
+        nextLowStreak: 0,
+        nextHighStreak: 0,
+        changed: nextScale !== scale,
+      };
+    }
+    return { nextScale: scale, nextLowStreak: 0, nextHighStreak: nextHigh, changed: false };
+  }
+
+  return { nextScale: scale, nextLowStreak: 0, nextHighStreak: 0, changed: false };
+}
+
+/** Lazily creates the EffectComposer post-processing pipeline for High quality. */
+export function createMinePostComposer(opts: {
+  renderer: THREE.WebGLRenderer;
+  scene: THREE.Scene;
+  camera: THREE.Camera;
+  width: number;
+  height: number;
+}): {
+  composer: EffectComposer;
+  bloomPass: UnrealBloomPass;
+  impactPass: ShaderPass;
+} {
+  const w = Math.max(1, opts.width);
+  const h = Math.max(1, opts.height);
+  const composer = new EffectComposer(opts.renderer);
+  composer.addPass(new RenderPass(opts.scene, opts.camera));
+  const bloomW = Math.max(1, Math.round(w * 0.5));
+  const bloomH = Math.max(1, Math.round(h * 0.5));
+  const bloomPass = new UnrealBloomPass(new THREE.Vector2(bloomW, bloomH), 0.12, 0.22, 0.9);
+  bloomPass.enabled = true;
+  composer.addPass(bloomPass);
+  const impactPass = new ShaderPass(ImpactFrameShader);
+  impactPass.enabled = false;
+  composer.addPass(impactPass);
+  composer.addPass(new OutputPass());
+  return { composer, bloomPass, impactPass };
+}
+
+/** Initializes WebGLRenderer, optional High-tier EffectComposer passes, and primary scene lights. */
 export function createMineRendererAndLights(opts: {
   mountEl: HTMLElement;
   scene: THREE.Scene;
@@ -460,9 +534,9 @@ export function createMineRendererAndLights(opts: {
   viewportHeight: number;
   camera: THREE.PerspectiveCamera;
   renderer: THREE.WebGLRenderer;
-  composer: EffectComposer;
-  bloomPass: UnrealBloomPass;
-  impactPass: ShaderPass;
+  composer: EffectComposer | null;
+  bloomPass: UnrealBloomPass | null;
+  impactPass: ShaderPass | null;
   hemiLight: THREE.HemisphereLight;
   sunLight: THREE.DirectionalLight;
   rimLight: THREE.DirectionalLight;
@@ -487,20 +561,13 @@ export function createMineRendererAndLights(opts: {
   renderer.shadowMap.enabled = initialPreset.shadowsEnabled;
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = initialPreset.shadowsEnabled;
-  renderer.shadowMap.type = opts.graphicsQuality === 'high' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   opts.mountEl.appendChild(renderer.domElement);
 
-  const composer = new EffectComposer(renderer);
-  composer.addPass(new RenderPass(opts.scene, camera));
-  const bloomW = Math.max(1, Math.round(w * 0.5));
-  const bloomH = Math.max(1, Math.round(h * 0.5));
-  const bloomPass = new UnrealBloomPass(new THREE.Vector2(bloomW, bloomH), 0.12, 0.22, 0.9);
-  bloomPass.enabled = opts.graphicsQuality === 'high';
-  composer.addPass(bloomPass);
-  const impactPass = new ShaderPass(ImpactFrameShader);
-  impactPass.enabled = false;
-  composer.addPass(impactPass);
-  composer.addPass(new OutputPass());
+  const postFx =
+    opts.graphicsQuality === 'high'
+      ? createMinePostComposer({ renderer, scene: opts.scene, camera, width: w, height: h })
+      : null;
 
   const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x3b4f6e, 1.18);
   opts.scene.add(hemiLight);
@@ -508,7 +575,8 @@ export function createMineRendererAndLights(opts: {
   const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.85);
   sunLight.position.set(11, 18, 12);
   sunLight.castShadow = initialPreset.shadowsEnabled;
-  sunLight.shadow.mapSize.set(1024, 1024);
+  const shadowRes = isMobileTouch ? 512 : 1024;
+  sunLight.shadow.mapSize.set(shadowRes, shadowRes);
   sunLight.shadow.camera.near = 2;
   sunLight.shadow.camera.far = 48;
   sunLight.shadow.camera.left = -14;
@@ -528,9 +596,9 @@ export function createMineRendererAndLights(opts: {
     viewportHeight: h,
     camera,
     renderer,
-    composer,
-    bloomPass,
-    impactPass,
+    composer: postFx?.composer ?? null,
+    bloomPass: postFx?.bloomPass ?? null,
+    impactPass: postFx?.impactPass ?? null,
     hemiLight,
     sunLight,
     rimLight,
@@ -553,22 +621,24 @@ export function stepMinePostFxAndDim(opts: {
   nowMs: number;
   inMine: boolean;
   timers: MinePostFxTimers;
-  impactPass: ShaderPass;
-  bloomPass: UnrealBloomPass;
+  impactPass?: ShaderPass | null;
+  bloomPass?: UnrealBloomPass | null;
   hemiLight: THREE.HemisphereLight;
   sunLight: THREE.DirectionalLight;
 }): void {
   const { dtSec, nowMs, inMine, timers } = opts;
-  opts.impactPass.uniforms.uTime.value = nowMs * 0.001;
+  if (opts.impactPass) {
+    opts.impactPass.uniforms.uTime.value = nowMs * 0.001;
+  }
   if (timers.impactFrameCooldown > 0) timers.impactFrameCooldown = Math.max(0, timers.impactFrameCooldown - dtSec);
   if (timers.arenaDimCooldown > 0) timers.arenaDimCooldown = Math.max(0, timers.arenaDimCooldown - dtSec);
   if (timers.impactFrameTimer > 0) {
     timers.impactFrameTimer = Math.max(0, timers.impactFrameTimer - dtSec);
-    if (timers.impactFrameTimer <= 0) opts.impactPass.uniforms.uImpactStrength.value = 0;
+    if (timers.impactFrameTimer <= 0 && opts.impactPass) opts.impactPass.uniforms.uImpactStrength.value = 0;
   }
   if (timers.speedLinesTimer > 0) {
     timers.speedLinesTimer = Math.max(0, timers.speedLinesTimer - dtSec);
-    if (timers.speedLinesTimer <= 0) opts.impactPass.uniforms.uSpeedLines.value = 0;
+    if (timers.speedLinesTimer <= 0 && opts.impactPass) opts.impactPass.uniforms.uSpeedLines.value = 0;
   }
   if (timers.arenaDimTimer > 0) {
     timers.arenaDimTimer = Math.max(0, timers.arenaDimTimer - dtSec);
@@ -581,10 +651,14 @@ export function stepMinePostFxAndDim(opts: {
     opts.hemiLight.intensity = 1.18 * k;
     opts.sunLight.intensity = 1.85 * k;
   }
-  opts.bloomPass.strength += (0.12 - opts.bloomPass.strength) * Math.min(1, dtSec * 7);
-  opts.impactPass.enabled =
-    opts.impactPass.uniforms.uImpactStrength.value > 0.01 ||
-    opts.impactPass.uniforms.uSpeedLines.value > 0.01;
+  if (opts.bloomPass) {
+    opts.bloomPass.strength += (0.12 - opts.bloomPass.strength) * Math.min(1, dtSec * 7);
+  }
+  if (opts.impactPass) {
+    opts.impactPass.enabled =
+      opts.impactPass.uniforms.uImpactStrength.value > 0.01 ||
+      opts.impactPass.uniforms.uSpeedLines.value > 0.01;
+  }
 }
 
 /** Updates Overclock Fever emissive/rim visuals on the mine stage. */
@@ -631,9 +705,10 @@ export function applyMineOverclockVisual(ctx: {
 export function applyMineGraphicsQuality(ctx: {
   quality: GraphicsQuality;
   anisoCap: number;
+  adaptiveDprScale?: number;
   scene: THREE.Scene;
   renderer: THREE.WebGLRenderer;
-  bloomPass?: UnrealBloomPass;
+  bloomPass?: UnrealBloomPass | null;
   sunLight: THREE.DirectionalLight;
   weatherFx: WeatherFx3D;
   env: MineEnvironment3D;
@@ -647,10 +722,18 @@ export function applyMineGraphicsQuality(ctx: {
 }): void {
   const low = ctx.quality === 'low';
   const preset = GRAPHICS_PRESETS[ctx.quality];
-  ctx.renderer.setPixelRatio(computeEffectivePixelRatio(ctx.quality));
+  const dprScale = ctx.adaptiveDprScale ?? 1;
+  const baseDpr = computeEffectivePixelRatio(ctx.quality);
+  ctx.renderer.setPixelRatio(Math.max(0.65, baseDpr * dprScale));
   ctx.renderer.shadowMap.enabled = preset.shadowsEnabled;
   ctx.renderer.shadowMap.autoUpdate = false;
-  ctx.renderer.shadowMap.type = ctx.quality === 'high' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+  ctx.renderer.shadowMap.type = THREE.PCFShadowMap;
+  const shadowRes = isMobileTouchDevice() ? 512 : 1024;
+  if (ctx.sunLight.shadow.mapSize.x !== shadowRes || ctx.sunLight.shadow.mapSize.y !== shadowRes) {
+    ctx.sunLight.shadow.mapSize.set(shadowRes, shadowRes);
+    ctx.sunLight.shadow.map?.dispose();
+    ctx.sunLight.shadow.map = null;
+  }
   ctx.sunLight.castShadow = preset.shadowsEnabled;
   ctx.renderer.shadowMap.needsUpdate = preset.shadowsEnabled;
   if (ctx.bloomPass) {

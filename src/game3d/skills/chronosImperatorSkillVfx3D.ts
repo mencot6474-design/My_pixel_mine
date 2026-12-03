@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { isMobileTouchDevice } from '../MeshHelpers3D';
 import type { TierVfxHooks, WorldPoint3 } from '../TierMotionPath3D';
 
 const SKILL_DURATION_SEC = 2.5;
@@ -422,6 +423,7 @@ function createChronoRazorLatticeMaterial(): THREE.ShaderMaterial {
       uProgress: { value: 0 },
       uTime: { value: 0 },
       uLayerSeed: { value: 1.0 },
+      uMaxSlashes: { value: isMobileTouchDevice() ? 6.0 : 12.0 },
       uOpacity: { value: 1 },
     },
     vertexShader: `
@@ -435,6 +437,7 @@ function createChronoRazorLatticeMaterial(): THREE.ShaderMaterial {
       uniform float uProgress;
       uniform float uTime;
       uniform float uLayerSeed;
+      uniform float uMaxSlashes;
       uniform float uOpacity;
       varying vec2 vUv;
       ${CHRONOS_NOISE_GLSL}
@@ -448,6 +451,7 @@ function createChronoRazorLatticeMaterial(): THREE.ShaderMaterial {
         float coreSum = 0.0;
         float tick = floor(uTime * 34.0);
         for (int i = 0; i < 12; i++) {
+          if (float(i) >= uMaxSlashes) break;
           float fi = float(i);
           float triggerT = fi * 0.032;
           float activeWin = smoothstep(triggerT - 0.04, triggerT + 0.02, uProgress);
@@ -466,6 +470,9 @@ function createChronoRazorLatticeMaterial(): THREE.ShaderMaterial {
           flurrySum += glow * w;
           coreSum += core * w;
         }
+        float intensityBoost = uMaxSlashes < 11.5 ? 1.35 : 1.0;
+        flurrySum *= intensityBoost;
+        coreSum *= intensityBoost;
 
         float dissolveT = clamp((uProgress - 0.45) / 0.55, 0.0, 1.0);
         float n = ciFbm(p * 7.5 + vec2(uLayerSeed, -uTime * 2.5));
@@ -1079,6 +1086,12 @@ export class ChronosImperatorSkillVfxPool {
 
   public setLowQuality(low: boolean): void {
     this.lowQuality = low;
+    const maxSlashes = low || isMobileTouchDevice() ? 6.0 : 12.0;
+    for (let i = 0; i < this.instances.length; i++) {
+      for (const m of this.instances[i].latticeMats) {
+        m.uniforms.uMaxSlashes.value = maxSlashes;
+      }
+    }
   }
 
   public fire(opts: ChronosImperatorFireOpts): void {

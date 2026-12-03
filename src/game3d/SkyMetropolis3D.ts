@@ -80,16 +80,16 @@ export class SkyMetropolis3D {
   private readonly blimpGroup = new THREE.Group();
   private readonly specs: GridBuildingSpec[];
 
-  private readonly concreteMats: THREE.MeshStandardMaterial[];
-  private readonly penthouseMat: THREE.MeshStandardMaterial;
-  private readonly trimMetalMat: THREE.MeshStandardMaterial;
+  private readonly concreteMats: THREE.MeshLambertMaterial[];
+  private readonly penthouseMat: THREE.MeshLambertMaterial;
+  private readonly trimMetalMat: THREE.MeshLambertMaterial;
   private readonly windowFrameMat: THREE.MeshBasicMaterial;
   private readonly windowWarmMat: THREE.MeshBasicMaterial;
   private readonly windowAccentMat: THREE.MeshBasicMaterial;
   private readonly windowReflectMat: THREE.MeshBasicMaterial;
-  private readonly viaductNeonMat: THREE.MeshStandardMaterial;
-  private readonly trainBodyMat: THREE.MeshStandardMaterial;
-  private readonly trainGlowMat: THREE.MeshStandardMaterial;
+  private readonly viaductNeonMat: THREE.MeshLambertMaterial;
+  private readonly trainBodyMat: THREE.MeshLambertMaterial;
+  private readonly trainGlowMat: THREE.MeshLambertMaterial;
   private readonly beaconMat: THREE.MeshBasicMaterial;
   private readonly mistMat: THREE.MeshBasicMaterial;
   private readonly lowerMistMesh: THREE.Mesh;
@@ -127,27 +127,21 @@ export class SkyMetropolis3D {
     const concreteColors = [0x24324a, 0x2e3f5b, 0x364968, 0x435675];
     this.concreteMats = concreteColors.map(
       (hex) =>
-        new THREE.MeshStandardMaterial({
+        new THREE.MeshLambertMaterial({
           color: hex,
-          roughness: 0.68,
-          metalness: 0.28,
           flatShading: true,
         })
     );
-    this.penthouseMat = new THREE.MeshStandardMaterial({
+    this.penthouseMat = new THREE.MeshLambertMaterial({
       color: 0x64748b,
-      roughness: 0.54,
-      metalness: 0.36,
       flatShading: true,
     });
-    this.trimMetalMat = new THREE.MeshStandardMaterial({
+    this.trimMetalMat = new THREE.MeshLambertMaterial({
       color: 0x334155,
-      roughness: 0.42,
-      metalness: 0.65,
       flatShading: true,
     });
 
-    // 2. 3D Window Bay & Viaduct Materials (unlit MeshBasicMaterial avoids PBR per-pixel cost on distant windows)
+    // 2. 3D Window Bay & Viaduct Materials (unlit/Lambert avoids PBR per-pixel cost on distant city)
     this.windowFrameMat = new THREE.MeshBasicMaterial({
       color: 0x0f172a,
     });
@@ -162,25 +156,20 @@ export class SkyMetropolis3D {
     this.windowReflectMat = new THREE.MeshBasicMaterial({
       color: 0x2b4469,
     });
-    this.viaductNeonMat = new THREE.MeshStandardMaterial({
+    this.viaductNeonMat = new THREE.MeshLambertMaterial({
       color: palette.crystalColor,
       emissive: palette.crystalColor,
       emissiveIntensity: 1.65,
-      roughness: 0.18,
-      metalness: 0.2,
       fog: false,
     });
-    this.trainBodyMat = new THREE.MeshStandardMaterial({
+    this.trainBodyMat = new THREE.MeshLambertMaterial({
       color: 0xe2e8f0,
-      roughness: 0.28,
-      metalness: 0.55,
       flatShading: true,
     });
-    this.trainGlowMat = new THREE.MeshStandardMaterial({
+    this.trainGlowMat = new THREE.MeshLambertMaterial({
       color: palette.crystalColor,
       emissive: palette.crystalColor,
       emissiveIntensity: 1.45,
-      roughness: 0.2,
     });
     this.beaconMat = new THREE.MeshBasicMaterial({
       color: 0xfb7185,

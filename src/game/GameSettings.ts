@@ -1,4 +1,5 @@
 export type GraphicsQuality = 'low' | 'medium' | 'high';
+export type FpsCap = 30 | 60;
 
 export interface GraphicsPreset {
   maxPixelRatio: number;
@@ -12,6 +13,7 @@ export interface GameSettingsData {
   sfxVolume: number;
   showDamagePopups: boolean;
   cameraLocked: boolean;
+  fpsCap: FpsCap;
 }
 
 export const SETTINGS_STORAGE_KEY = 'mam_settings_v1';
@@ -40,10 +42,15 @@ export const DEFAULT_GAME_SETTINGS: GameSettingsData = {
   sfxVolume: 1,
   showDamagePopups: true,
   cameraLocked: false,
+  fpsCap: 60,
 };
 
 function isGraphicsQuality(value: unknown): value is GraphicsQuality {
   return value === 'low' || value === 'medium' || value === 'high';
+}
+
+function normalizeFpsCap(value: unknown): FpsCap {
+  return value === 30 ? 30 : 60;
 }
 
 function clampUnitNumber(value: unknown, fallback: number): number {
@@ -70,6 +77,7 @@ export function normalizeGameSettings(raw: unknown): GameSettingsData {
       typeof obj.cameraLocked === 'boolean'
         ? obj.cameraLocked
         : DEFAULT_GAME_SETTINGS.cameraLocked,
+    fpsCap: normalizeFpsCap(obj.fpsCap),
   };
 }
 
@@ -103,7 +111,8 @@ export class GameSettings {
       next.bgmVolume !== this.data.bgmVolume ||
       next.sfxVolume !== this.data.sfxVolume ||
       next.showDamagePopups !== this.data.showDamagePopups ||
-      next.cameraLocked !== this.data.cameraLocked;
+      next.cameraLocked !== this.data.cameraLocked ||
+      next.fpsCap !== this.data.fpsCap;
     this.data = next;
     this.save();
     if (changed) {

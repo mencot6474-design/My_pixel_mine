@@ -373,6 +373,8 @@ export class RiftArena3D {
 
   public setLowQuality(low: boolean): void {
     this.lowQuality = low;
+    this.voidLight.visible = !low;
+    this.squadLight.visible = !low;
     this.cityEnv.setLowQuality(low);
     this.emberPoints.visible = !low;
     this.impactFx.setLowQuality(low);

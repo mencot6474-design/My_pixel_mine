@@ -280,7 +280,10 @@ export class WorldOverlayHudUi {
   private readonly mineOreBarNodes = new Map<number, { key: string; el: HTMLElement }>();
   private readonly shopNodeCache = new Map<string, { el: HTMLElement; x: number; y: number }>();
   private readonly shopBubbleCache = new Map<string, { el: HTMLElement; x: number; y: number }>();
+  private readonly altarNodeCache = new Map<string, { el: HTMLElement; x: number; y: number }>();
+  private readonly dmgNodePool: HTMLElement[] = [];
   private lastAutoDmgPopupAtMs = 0;
+  private lastPlotLabelSyncAtMs = 0;
 
   constructor(
     private readonly state: GameState,
@@ -311,6 +314,7 @@ export class WorldOverlayHudUi {
     this.dmgLayerEl.id = 'dmgPopupLayer';
     this.dmgLayerEl.className =
       'fixed inset-0 pointer-events-none font-[var(--mam-font)] z-[15] overflow-hidden';
+    this.dmgLayerEl.style.contain = 'layout style';
     document.body.appendChild(this.dmgLayerEl);
 
     this.sweetSpotLayerEl = document.createElement('div');
@@ -376,7 +380,11 @@ export class WorldOverlayHudUi {
   }
 
   public updatePlotAnchors(anchors: PlotAnchorScreen[]): void {
-    this.syncAllPlotLabelsToScene();
+    const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (nowMs - this.lastPlotLabelSyncAtMs >= 250) {
+      this.lastPlotLabelSyncAtMs = nowMs;
+      this.syncAllPlotLabelsToScene();
+    }
 
     if (this.plotLayerEl) {
       const { sceneMode, activeModal, inspectedSlot } = this.getUiContext();
@@ -714,6 +722,13 @@ export class WorldOverlayHudUi {
     }
   }
 
+  private recycleDmgPopupNode(el: HTMLElement): void {
+    el.remove();
+    if (this.dmgNodePool.length < 16) {
+      this.dmgNodePool.push(el);
+    }
+  }
+
   public spawnDamagePopup(
     dmg: number,
     screenX: number,
@@ -725,42 +740,71 @@ export class WorldOverlayHudUi {
     const settings = this.settings.get();
     if (!settings.showDamagePopups) return;
     if (!this.dmgLayerEl || this.getUiContext().inspectedSlot !== null) return;
+    const isMobileTouch =
+      typeof window !== 'undefined' &&
+      Boolean(window.matchMedia?.('(pointer: coarse)').matches || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent));
     if (!isClick && !isPerfect) {
       const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
-      const minIntervalMs = settings.graphicsQuality === 'low' ? 90 : 45;
+      const minIntervalMs = isMobileTouch
+        ? settings.graphicsQuality === 'low'
+          ? 120
+          : 75
+        : settings.graphicsQuality === 'low'
+          ? 90
+          : 45;
       if (nowMs - this.lastAutoDmgPopupAtMs < minIntervalMs) return;
       this.lastAutoDmgPopupAtMs = nowMs;
     }
-    const maxPopups = settings.graphicsQuality === 'low' ? 12 : 24;
+    const maxPopups = isMobileTouch
+      ? settings.graphicsQuality === 'low'
+        ? 8
+        : 14
+      : settings.graphicsQuality === 'low'
+        ? 12
+        : 24;
     if (this.dmgLayerEl.childElementCount >= maxPopups) {
-      this.dmgLayerEl.firstElementChild?.remove();
+      const oldest = this.dmgLayerEl.firstElementChild as HTMLElement | null;
+      if (oldest) this.recycleDmgPopupNode(oldest);
     }
-    const el = document.createElement('div');
+    const el = this.dmgNodePool.pop() ?? document.createElement('div');
     const jitterX = (Math.random() - 0.5) * 32;
     const jitterY = (Math.random() - 0.5) * 14;
-    el.style.left = `${screenX + jitterX}px`;
-    el.style.top = `${screenY + jitterY}px`;
+    el.style.left = '0px';
+    el.style.top = '0px';
+    el.style.translate = `${Math.round(screenX + jitterX)}px ${Math.round(screenY + jitterY)}px`;
     const dmgText = fmtShort(Math.max(1, Math.round(dmg)));
+    const nextKind = isPerfect ? 'perfect' : isCrit ? 'crit' : isClick ? 'click' : 'auto';
+    const prevKind = el.dataset?.dmgKind;
     if (isPerfect) {
       el.className =
         'absolute inline-flex flex-col items-center font-black tabular-nums whitespace-nowrap will-change-[transform,opacity] animate-[mamCritFloat_0.98s_cubic-bezier(0.22,1,0.36,1)_forwards] pointer-events-none';
-      el.innerHTML = `
-        <span class="-mb-1 text-[15px] font-black italic tracking-[0.14em] text-[#38bdf8] uppercase mam-dmg-stroke-sm">PERFECT!</span>
-        <span class="text-[42px] leading-none font-black italic text-[#a5f3fc] mam-dmg-stroke-lg mam-dmg-perfect-glow">-${dmgText}!!</span>
-      `;
+      if (prevKind === 'perfect' && el.lastElementChild) {
+        el.lastElementChild.textContent = `-${dmgText}!!`;
+      } else {
+        el.innerHTML = `<span class="-mb-1 text-[15px] font-black italic tracking-[0.14em] text-[#38bdf8] uppercase mam-dmg-stroke-sm">PERFECT!</span><span class="text-[42px] leading-none font-black italic text-[#a5f3fc] mam-dmg-stroke-lg mam-dmg-perfect-glow">-${dmgText}!!</span>`;
+      }
     } else if (isCrit) {
       el.className =
         'absolute inline-flex flex-col items-center font-black tabular-nums whitespace-nowrap will-change-[transform,opacity] animate-[mamCritFloat_0.92s_cubic-bezier(0.22,1,0.36,1)_forwards] pointer-events-none';
-      el.innerHTML = `
-        <span class="-mb-1 text-[15px] font-black italic tracking-[0.14em] text-[#fb923c] uppercase mam-dmg-stroke-sm">CRIT!</span>
-        <span class="text-[38px] leading-none font-black italic text-[#fef08a] mam-dmg-stroke-lg mam-dmg-crit-glow">-${dmgText}!</span>
-      `;
+      if (prevKind === 'crit' && el.lastElementChild) {
+        el.lastElementChild.textContent = `-${dmgText}!`;
+      } else {
+        el.innerHTML = `<span class="-mb-1 text-[15px] font-black italic tracking-[0.14em] text-[#fb923c] uppercase mam-dmg-stroke-sm">CRIT!</span><span class="text-[38px] leading-none font-black italic text-[#fef08a] mam-dmg-stroke-lg mam-dmg-crit-glow">-${dmgText}!</span>`;
+      }
     } else {
       const sizeColor = isClick ? 'text-[32px] text-[#fde047]' : 'text-[28px] text-[#ff7878]';
       el.className = `absolute font-black tabular-nums whitespace-nowrap will-change-[transform,opacity] animate-[mamDmgFloat_0.82s_cubic-bezier(0.22,1,0.36,1)_forwards] mam-dmg-stroke ${sizeColor}`;
       el.textContent = `-${dmgText}`;
     }
-    el.addEventListener('animationend', () => el.remove(), { once: true });
+    if (el.dataset) {
+      el.dataset.dmgKind = nextKind;
+      if (el.dataset.pooledListener !== '1') {
+        el.dataset.pooledListener = '1';
+        el.addEventListener('animationend', () => this.recycleDmgPopupNode(el));
+      }
+    } else {
+      el.addEventListener('animationend', () => this.recycleDmgPopupNode(el), { once: true });
+    }
     this.dmgLayerEl.appendChild(el);
   }
 
@@ -783,6 +827,8 @@ export class WorldOverlayHudUi {
       this.shopNodeCache.clear();
       this.shopLayerEl.querySelectorAll<HTMLElement>('[data-shop-station]').forEach((btn) => {
         const id = btn.dataset.shopStation as ShopStationId;
+        btn.style.left = '0px';
+        btn.style.top = '0px';
         this.shopNodeCache.set(id, { el: btn, x: NaN, y: NaN });
         btn.addEventListener('click', () => {
           this.onOpenShopStation(id);
@@ -797,8 +843,7 @@ export class WorldOverlayHudUi {
       if (entry.x !== rx || entry.y !== ry) {
         entry.x = rx;
         entry.y = ry;
-        entry.el.style.left = `${rx}px`;
-        entry.el.style.top = `${ry}px`;
+        entry.el.style.transform = `translate3d(${rx}px, ${ry}px, 0)`;
       }
     }
     this.onTutorialDomArrowSync?.();
@@ -823,7 +868,11 @@ export class WorldOverlayHudUi {
       this.shopBubbleCache.clear();
       this.shopBubbleLayerEl.querySelectorAll<HTMLElement>('[data-chibi-bubble]').forEach((el) => {
         const id = el.dataset.chibiBubble;
-        if (id) this.shopBubbleCache.set(id, { el, x: NaN, y: NaN });
+        if (id) {
+          el.style.left = '0px';
+          el.style.top = '0px';
+          this.shopBubbleCache.set(id, { el, x: NaN, y: NaN });
+        }
       });
     }
 
@@ -835,8 +884,7 @@ export class WorldOverlayHudUi {
       if (entry.x !== rx || entry.y !== ry) {
         entry.x = rx;
         entry.y = ry;
-        entry.el.style.left = `${rx}px`;
-        entry.el.style.top = `${ry}px`;
+        entry.el.style.transform = `translate3d(${rx}px, ${ry}px, 0)`;
       }
     }
   }
@@ -847,6 +895,7 @@ export class WorldOverlayHudUi {
       if (this.shopLayerEl.dataset.keys?.startsWith('altar:')) {
         this.shopLayerEl.innerHTML = '';
         this.shopLayerEl.dataset.keys = '';
+        this.altarNodeCache.clear();
       }
       return;
     }
@@ -855,12 +904,26 @@ export class WorldOverlayHudUi {
     if (this.shopLayerEl.dataset.keys !== key) {
       this.shopLayerEl.dataset.keys = key;
       this.shopLayerEl.innerHTML = buildAltarAnchorsHtml(visible);
+      this.altarNodeCache.clear();
+      this.shopLayerEl.querySelectorAll<HTMLElement>('[data-altar-lbl]').forEach((el) => {
+        const id = el.dataset.altarLbl;
+        if (id) {
+          el.style.left = '0px';
+          el.style.top = '0px';
+          this.altarNodeCache.set(id, { el, x: NaN, y: NaN });
+        }
+      });
     }
     for (const a of visible) {
-      const el = this.shopLayerEl.querySelector<HTMLElement>(`[data-altar-lbl="${a.id}"]`);
-      if (!el) continue;
-      el.style.left = `${a.x}px`;
-      el.style.top = `${a.y}px`;
+      const entry = this.altarNodeCache.get(a.id);
+      if (!entry) continue;
+      const rx = Math.round(a.x);
+      const ry = Math.round(a.y);
+      if (entry.x !== rx || entry.y !== ry) {
+        entry.x = rx;
+        entry.y = ry;
+        entry.el.style.transform = `translate3d(${rx}px, ${ry}px, 0)`;
+      }
     }
     this.onTutorialDomArrowSync?.();
   }

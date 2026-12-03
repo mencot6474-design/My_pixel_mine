@@ -72,8 +72,6 @@ export class TowerArena3D {
   private readonly eclipseCoronaMat: THREE.MeshBasicMaterial;
   private readonly eclipseHaloMat: THREE.MeshBasicMaterial;
   private readonly aiWireframeSphere: THREE.Mesh;
-  private readonly aiGyroRing1: THREE.Mesh;
-  private readonly aiGyroRing2: THREE.Mesh;
   private readonly summonPads: THREE.Mesh[] = [];
   private readonly spawnPodiums: CyberShowcasePodiumHandle[] = [];
   private readonly ownedGeos: THREE.BufferGeometry[] = [];
@@ -146,8 +144,6 @@ export class TowerArena3D {
     this.eclipseCoronaMat = stage.eclipseCoronaMat;
     this.eclipseHaloMat = stage.eclipseHaloMat;
     this.aiWireframeSphere = stage.aiWireframeSphere;
-    this.aiGyroRing1 = stage.aiGyroRing1;
-    this.aiGyroRing2 = stage.aiGyroRing2;
 
     // 5. Five Wave Ore Rock Slots (active on Waves 1..9)
     this.group.add(this.waveOresGroup);
@@ -741,8 +737,6 @@ export class TowerArena3D {
     this.eclipseOuterHalo.rotation.z = elapsed * 0.18;
     this.aiWireframeSphere.rotation.y = elapsed * 0.45;
     this.aiWireframeSphere.rotation.x = Math.sin(elapsed * 0.3) * 0.25;
-    this.aiGyroRing1.rotation.z = elapsed * 0.65;
-    this.aiGyroRing2.rotation.x = -elapsed * 0.52;
 
     this.impactFx.update(safeDt, camera);
 

@@ -132,6 +132,21 @@ export class SettingsModalUi {
             ${s.showDamagePopups ? 'ON' : 'OFF'}
           </button>
         </section>
+
+        <section class="mam-inspector-well p-3.5 rounded-2xl flex items-center justify-between gap-3">
+          <div>
+            <div class="text-[14px] font-black text-[#14111d] tracking-wide uppercase">30 FPS Battery Saver</div>
+            <div class="text-[12px] font-bold text-[#5b526e]">Caps frame rate to 30 FPS to keep mobile cool & smooth</div>
+          </div>
+          <button
+            type="button"
+            class="min-w-[74px] px-3.5 py-1.5 rounded-xl text-[13px] font-black uppercase tracking-wide cursor-pointer transition-[transform,filter] duration-150 hover:brightness-105 active:scale-[0.97] ${togglePill(s.fpsCap === 30)}"
+            data-settings-action="toggle-fps-cap"
+            aria-pressed="${s.fpsCap === 30 ? 'true' : 'false'}"
+          >
+            ${s.fpsCap === 30 ? '30 FPS' : '60 FPS'}
+          </button>
+        </section>
       </div>
     `;
 
@@ -188,6 +203,14 @@ export class SettingsModalUi {
       this.settings.update({ showDamagePopups: next });
       audio.playSfx('ui-click', { volume: 0.45 });
       this.pushToast(`Damage Popups: ${next ? 'ON' : 'OFF'}`);
+      this.requestRender();
+    });
+
+    root.querySelector<HTMLElement>('[data-settings-action="toggle-fps-cap"]')?.addEventListener('click', () => {
+      const nextCap = this.settings.get().fpsCap === 30 ? 60 : 30;
+      this.settings.update({ fpsCap: nextCap });
+      audio.playSfx('ui-click', { volume: 0.45 });
+      this.pushToast(`Frame Cap: ${nextCap} FPS`);
       this.requestRender();
     });
   }
