@@ -69,6 +69,8 @@ const ALTAR_WHEEL_SOCKET_OFFSETS: Record<string, { dxRatio: number; dyRatio: num
 
 interface PlazaWalker2D {
   id: string;
+  name: string;
+  accentColor: string;
   sprite: ChibiSprite2D;
   x: number;
   y: number;
@@ -77,6 +79,8 @@ interface PlazaWalker2D {
   pauseTimer: number;
   bubbleText: string | null;
   bubbleTimer: number;
+  bubbleDuration: number;
+  lastQuote: string | null;
   cooldown: number;
 }
 
@@ -206,7 +210,18 @@ const PLAZA_QUOTES = [
   'Spin the Enchant Altar!',
   'Let us climb Gem Tower!',
   'Time to upgrade Pickaxe!',
+  'Let us forge a Relic!',
+  'Ready to challenge Ronin!',
+  'Stocking up on Potions!',
+  'Golden Vein soon, maybe?',
+  'Time to fuse a Titan!',
+  'Feeling super lucky today!',
+  'Crush that Omega Boss!',
+  'Oooh, sparkling crystals!',
 ];
+
+const MAX_ACTIVE_PLAZA_BUBBLES = 2;
+const PLAZA_BUBBLE_DURATION_SEC = 3.2;
 
 /**
  * 2D PixiJS v8 Shop Street Promenade ('shop') and Enchant Altar Sanctuary ('altar').
@@ -238,6 +253,7 @@ export class ShopAltarStage2D {
   private highlightIndex = -1;
   private altarAnimElapsed = 0;
   private onSpinComplete?: () => void;
+  private readonly assetReadyPromises: Promise<unknown>[] = [];
 
   constructor(private readonly onStationClick?: (id: ShopStationId) => void) {
     this.walkersLayer.sortableChildren = true;
@@ -278,14 +294,16 @@ export class ShopAltarStage2D {
       if (st.showSprite) {
         padGfx.ellipse(0, -2, 38, 10).fill({ color: 0x050814, alpha: 0.52 });
         const targetH = st.spriteHeight ?? 88;
-        void loadCrispSpriteTexture(st.iconUrl, true)
-          .then((tex) => {
-            if (root.destroyed) return;
-            sprite.texture = tex;
-            const maxDim = Math.max(1, tex.width, tex.height);
-            sprite.scale.set(targetH / maxDim);
-          })
-          .catch(() => {});
+        this.assetReadyPromises.push(
+          loadCrispSpriteTexture(st.iconUrl, true)
+            .then((tex) => {
+              if (root.destroyed) return;
+              sprite.texture = tex;
+              const maxDim = Math.max(1, tex.width, tex.height);
+              sprite.scale.set(targetH / maxDim);
+            })
+            .catch(() => {})
+        );
       }
 
       this.stations.push({ ...st, root, padGfx, sprite });
@@ -298,21 +316,25 @@ export class ShopAltarStage2D {
     const r = this.altarRadius;
 
     // Illustrated UI-kit Celestial Zodiac Wheel + Golden Sword Needle (`/enchants/altar_wheel.webp` & `/enchants/altar_needle.webp`)
-    void loadCrispSpriteTexture('/enchants/altar_wheel.webp', true)
-      .then((tex) => {
-        if (this.altarRoot.destroyed) return;
-        this.altarWheelSprite.texture = tex;
-        this.altarWheelSprite.scale.set(ALTAR_WHEEL_HEIGHT / Math.max(1, tex.height));
-      })
-      .catch(() => {});
+    this.assetReadyPromises.push(
+      loadCrispSpriteTexture('/enchants/altar_wheel.webp', true)
+        .then((tex) => {
+          if (this.altarRoot.destroyed) return;
+          this.altarWheelSprite.texture = tex;
+          this.altarWheelSprite.scale.set(ALTAR_WHEEL_HEIGHT / Math.max(1, tex.height));
+        })
+        .catch(() => {})
+    );
 
-    void loadCrispSpriteTexture('/enchants/altar_needle.webp', true)
-      .then((tex) => {
-        if (this.altarRoot.destroyed) return;
-        this.altarNeedleSprite.texture = tex;
-        this.altarNeedleSprite.scale.set(ALTAR_NEEDLE_HEIGHT / Math.max(1, tex.height));
-      })
-      .catch(() => {});
+    this.assetReadyPromises.push(
+      loadCrispSpriteTexture('/enchants/altar_needle.webp', true)
+        .then((tex) => {
+          if (this.altarRoot.destroyed) return;
+          this.altarNeedleSprite.texture = tex;
+          this.altarNeedleSprite.scale.set(ALTAR_NEEDLE_HEIGHT / Math.max(1, tex.height));
+        })
+        .catch(() => {})
+    );
 
     // 10 Enchant orb medallions locked cleanly inside each measured gold socket on the wheel
     const total = Math.max(1, ENCHANTS.length);
@@ -352,14 +374,16 @@ export class ShopAltarStage2D {
       this.redrawAltarSlot(slot, false);
       this.altarSlots.push(slot);
 
-      void loadCrispSpriteTexture(`/enchants/${enc.id}.webp`, true)
-        .then((tex) => {
-          if (root.destroyed) return;
-          sprite.texture = tex;
-          slot.baseScale = ALTAR_ORB_SIZE / Math.max(1, tex.width, tex.height);
-          sprite.scale.set(slot.baseScale);
-        })
-        .catch(() => {});
+      this.assetReadyPromises.push(
+        loadCrispSpriteTexture(`/enchants/${enc.id}.webp`, true)
+          .then((tex) => {
+            if (root.destroyed) return;
+            sprite.texture = tex;
+            slot.baseScale = ALTAR_ORB_SIZE / Math.max(1, tex.width, tex.height);
+            sprite.scale.set(slot.baseScale);
+          })
+          .catch(() => {})
+      );
     }
 
     // Keep rotating needle above all 10 slot rings so its tip cleanly points right into the winning socket
@@ -405,6 +429,8 @@ export class ShopAltarStage2D {
       this.walkersLayer.addChild(sprite.root);
       this.walkers.set(key, {
         id: key,
+        name: def.name,
+        accentColor: def.accentColor,
         sprite,
         x,
         y,
@@ -413,7 +439,9 @@ export class ShopAltarStage2D {
         pauseTimer: 0.6 + idx * 0.35,
         bubbleText: null,
         bubbleTimer: 0,
-        cooldown: 2.5 + idx * 1.1,
+        bubbleDuration: PLAZA_BUBBLE_DURATION_SEC,
+        lastQuote: null,
+        cooldown: 0.45 + idx * 1.45,
       });
     });
 
@@ -460,17 +488,44 @@ export class ShopAltarStage2D {
           st.sprite.position.y = Math.sin(elapsed * 2.1 + i * 0.7) * 3.0;
         }
       }
+      let activeBubbles = 0;
+      const activeSpeakers: PlazaWalker2D[] = [];
+      for (const w of this.walkers.values()) {
+        if (w.bubbleTimer > 0 && w.bubbleText) {
+          activeBubbles += 1;
+          activeSpeakers.push(w);
+        }
+      }
+
       for (const w of this.walkers.values()) {
         w.sprite.update(dtSec, elapsed);
         if (w.bubbleTimer > 0) {
           w.bubbleTimer = Math.max(0, w.bubbleTimer - dtSec);
-          if (w.bubbleTimer === 0) w.bubbleText = null;
+          if (w.bubbleTimer === 0) {
+            w.bubbleText = null;
+            activeBubbles = Math.max(0, activeBubbles - 1);
+          }
         } else {
           w.cooldown -= dtSec;
           if (w.cooldown <= 0) {
-            w.bubbleText = PLAZA_QUOTES[Math.floor(Math.random() * PLAZA_QUOTES.length)];
-            w.bubbleTimer = 2.6;
-            w.cooldown = 5.5 + Math.random() * 4;
+            const tooCrowded =
+              activeBubbles >= MAX_ACTIVE_PLAZA_BUBBLES ||
+              activeSpeakers.some((other) => other.bubbleText !== null && Math.abs(other.x - w.x) < 165);
+            if (tooCrowded) {
+              w.cooldown = 0.8 + Math.random() * 0.8;
+            } else {
+              const activeTexts = new Set(activeSpeakers.map((s) => s.bubbleText).filter(Boolean));
+              const pool = PLAZA_QUOTES.filter((q) => q !== w.lastQuote && !activeTexts.has(q));
+              const choices = pool.length > 0 ? pool : PLAZA_QUOTES;
+              const picked = choices[Math.floor(Math.random() * choices.length)];
+              w.bubbleText = picked;
+              w.lastQuote = picked;
+              w.bubbleDuration = PLAZA_BUBBLE_DURATION_SEC;
+              w.bubbleTimer = PLAZA_BUBBLE_DURATION_SEC;
+              w.cooldown = 5.2 + Math.random() * 3.8;
+              activeBubbles += 1;
+              activeSpeakers.push(w);
+            }
           }
         }
 
@@ -573,9 +628,21 @@ export class ShopAltarStage2D {
   ): ShopChibiBubbleAnchor[] {
     const out: ShopChibiBubbleAnchor[] = [];
     for (const w of this.walkers.values()) {
-      if (!w.bubbleText) continue;
-      const p = worldToScreen(w.x, w.y - 80);
-      out.push({ id: w.id, x: p.x, y: p.y, text: w.bubbleText });
+      if (!w.bubbleText || w.bubbleTimer <= 0) continue;
+      const elapsedInBubble = Math.max(0, w.bubbleDuration - w.bubbleTimer);
+      const fadeIn = Math.min(1, elapsedInBubble / 0.2);
+      const fadeOut = Math.min(1, w.bubbleTimer / 0.36);
+      const opacity = Math.max(0, Math.min(1, Math.min(fadeIn, fadeOut)));
+      const p = worldToScreen(w.x, w.y - 94);
+      out.push({
+        id: w.id,
+        x: p.x,
+        y: p.y,
+        text: w.bubbleText,
+        speakerName: w.name,
+        accentColor: w.accentColor,
+        opacity,
+      });
     }
     return out;
   }
@@ -594,6 +661,15 @@ export class ShopAltarStage2D {
         highlighted: i === this.highlightIndex,
       };
     });
+  }
+
+  /** Resolves once Plaza station sprites, roaming Chibis, and Enchant Altar wheel/orb textures finish loading. */
+  public async whenReady(): Promise<void> {
+    const walkerTasks: Promise<void>[] = [];
+    for (const w of this.walkers.values()) {
+      walkerTasks.push(w.sprite.whenReady());
+    }
+    await Promise.allSettled([...this.assetReadyPromises, ...walkerTasks]);
   }
 
   public destroy(): void {

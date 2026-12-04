@@ -40,6 +40,7 @@ import {
   computeInitialAttackDelay,
   computeStaggeredAttackInterval,
   parseVfxColor,
+  preloadTierAttackVfx,
   SkillVfx2D,
 } from './SkillVfx2D';
 import {
@@ -322,6 +323,7 @@ export class MineStage2D implements IMineStage {
   private activePalette: MineWorldPalette = DEFAULT_WORLD_PALETTE;
   private graphicsQuality: GraphicsQuality = 'high';
   private modalThrottled = false;
+  private transitionPaused = false;
   private riftIsOpen = false;
   private focusedPlotIndex: number | null = null;
 
@@ -330,6 +332,7 @@ export class MineStage2D implements IMineStage {
   private fpsFrames = 0;
   private fpsTimer = 0;
   private destroyed = false;
+  private readonly startupAssetPromises: Promise<unknown>[] = [];
 
   constructor(private readonly mountEl: HTMLElement, callbacks: MineSceneCallbacks = {}) {
     this.callbacks = callbacks;
@@ -649,13 +652,15 @@ export class MineStage2D implements IMineStage {
       ev.stopPropagation();
       this.callbacks.onChestClick?.();
     });
-    void loadCrispSpriteTexture('/hud/chest.webp', true)
-      .then((tex) => {
-        if (this.destroyed) return;
-        this.chestSprite.texture = tex;
-        this.chestSprite.scale.set(82 / Math.max(1, tex.width, tex.height));
-      })
-      .catch(() => {});
+    this.startupAssetPromises.push(
+      loadCrispSpriteTexture('/hud/chest.webp', true)
+        .then((tex) => {
+          if (this.destroyed) return;
+          this.chestSprite.texture = tex;
+          this.chestSprite.scale.set(82 / Math.max(1, tex.width, tex.height));
+        })
+        .catch(() => {})
+    );
 
     // Dimensional Rift Portal Gate (upper center cavern threshold, clean 1-file illustration slot)
     this.riftRoot.position.set(RIFT_POS.x, RIFT_POS.y);
@@ -691,15 +696,17 @@ export class MineStage2D implements IMineStage {
     });
 
     if (RIFT_PORTAL_ILLUSTRATION_PATH) {
-      void loadCrispSpriteTexture(RIFT_PORTAL_ILLUSTRATION_PATH, true)
-        .then((tex) => {
-          if (this.destroyed || !tex || tex.width <= 1) return;
-          this.riftHasCustomIllustration = true;
-          this.riftSprite.texture = tex;
-          this.riftSprite.scale.set(RIFT_PORTAL_TARGET_HEIGHT / Math.max(1, tex.width, tex.height));
-          this.redrawRiftGate();
-        })
-        .catch(() => {});
+      this.startupAssetPromises.push(
+        loadCrispSpriteTexture(RIFT_PORTAL_ILLUSTRATION_PATH, true)
+          .then((tex) => {
+            if (this.destroyed || !tex || tex.width <= 1) return;
+            this.riftHasCustomIllustration = true;
+            this.riftSprite.texture = tex;
+            this.riftSprite.scale.set(RIFT_PORTAL_TARGET_HEIGHT / Math.max(1, tex.width, tex.height));
+            this.redrawRiftGate();
+          })
+          .catch(() => {})
+      );
     }
 
     this.riftActiveFrames = getCachedSpriteSheetFrames(
@@ -715,22 +722,26 @@ export class MineStage2D implements IMineStage {
       true
     );
     if (!this.riftActiveFrames) {
-      void loadSpriteSheetFrames(RIFT_PORTAL_ACTIVE_PATH, RIFT_PORTAL_COLS, RIFT_PORTAL_ROWS, true)
-        .then((frames) => {
-          if (this.destroyed || !frames) return;
-          this.riftActiveFrames = frames;
-          this.redrawRiftGate();
-        })
-        .catch(() => {});
+      this.startupAssetPromises.push(
+        loadSpriteSheetFrames(RIFT_PORTAL_ACTIVE_PATH, RIFT_PORTAL_COLS, RIFT_PORTAL_ROWS, true)
+          .then((frames) => {
+            if (this.destroyed || !frames) return;
+            this.riftActiveFrames = frames;
+            this.redrawRiftGate();
+          })
+          .catch(() => {})
+      );
     }
     if (!this.riftInactiveFrames) {
-      void loadSpriteSheetFrames(RIFT_PORTAL_INACTIVE_PATH, RIFT_PORTAL_COLS, RIFT_PORTAL_ROWS, true)
-        .then((frames) => {
-          if (this.destroyed || !frames) return;
-          this.riftInactiveFrames = frames;
-          this.redrawRiftGate();
-        })
-        .catch(() => {});
+      this.startupAssetPromises.push(
+        loadSpriteSheetFrames(RIFT_PORTAL_INACTIVE_PATH, RIFT_PORTAL_COLS, RIFT_PORTAL_ROWS, true)
+          .then((frames) => {
+            if (this.destroyed || !frames) return;
+            this.riftInactiveFrames = frames;
+            this.redrawRiftGate();
+          })
+          .catch(() => {})
+      );
     }
 
     this.redrawRiftGate();
@@ -911,6 +922,11 @@ export class MineStage2D implements IMineStage {
     }
 
     if (this.modalThrottled && Math.floor(this.elapsed * 60) % 2 === 1) {
+      return;
+    }
+
+    if (this.transitionPaused) {
+      this.emitHudAnchors();
       return;
     }
 
@@ -1422,6 +1438,10 @@ export class MineStage2D implements IMineStage {
     this.host.setAdPaused(paused);
   }
 
+  public setTransitionPaused(paused: boolean): void {
+    this.transitionPaused = paused;
+  }
+
   public setPageHidden(hidden: boolean): void {
     this.host.setPageHidden(hidden);
   }
@@ -1434,6 +1454,67 @@ export class MineStage2D implements IMineStage {
     if (this.riftIsOpen === isOpen) return;
     this.riftIsOpen = isOpen;
     this.redrawRiftGate();
+  }
+
+  /** Awaits PixiJS renderer setup, active mode backdrop, all mode sprites/arenas, and initial rendered frames. */
+  public async waitUntilReady(onProgress?: (progress01: number, phase: string) => void): Promise<void> {
+    await this.waitUntilModeReady(this.mode, onProgress);
+  }
+
+  /** Awaits full readiness and 2 rendered frames for any SceneMode (`mine`, `shop`, `altar`, `fusion`, `tower`, `omega`, `rift`). */
+  public async waitUntilModeReady(
+    mode: SceneMode,
+    onProgress?: (progress01: number, phase: string) => void
+  ): Promise<void> {
+    if (this.destroyed) return;
+
+    onProgress?.(0.15, 'Initializing 2D canvas...');
+    await this.host.whenInitialized();
+    if (this.destroyed) return;
+
+    onProgress?.(0.4, 'Loading stage backdrop...');
+    const stageTasks: Promise<unknown>[] = [this.host.waitForBackdropReady(6000)];
+    if (mode === 'mine') {
+      stageTasks.push(...this.startupAssetPromises);
+    }
+    await Promise.allSettled(stageTasks);
+    if (this.destroyed) return;
+
+    onProgress?.(0.68, 'Loading Chibis, props & targets...');
+    if (mode === 'shop' || mode === 'altar') {
+      await this.shopAltarStage?.whenReady();
+    } else if (mode === 'fusion') {
+      await this.fusionStage?.whenReady();
+    } else if (mode === 'tower') {
+      await this.towerArena?.whenReady();
+    } else if (mode === 'omega') {
+      await this.omegaArena?.whenReady();
+    } else if (mode === 'rift') {
+      await this.riftArena?.whenReady();
+    } else {
+      const chibiTasks = this.pedestals
+        .map((slot) => slot.chibi?.whenReady())
+        .filter((p): p is Promise<void> => Boolean(p));
+      await Promise.allSettled([...chibiTasks, this.pit.waitForLoadedArt()]);
+    }
+    if (this.destroyed) return;
+
+    onProgress?.(0.82, 'Preparing combat VFX...');
+    await preloadTierAttackVfx();
+    if (this.destroyed) return;
+
+    this.host.syncViewportLayout();
+    if (mode === 'mine') {
+      this.redrawRiftGate();
+    }
+    this.emitHudAnchors();
+
+    onProgress?.(0.92, 'Rendering scene frame...');
+    await this.host.waitForFrames(2, 2500);
+    if (this.destroyed) return;
+
+    this.emitHudAnchors();
+    onProgress?.(1, 'Scene rendered!');
   }
 
   public destroy(): void {

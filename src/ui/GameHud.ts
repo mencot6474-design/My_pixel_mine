@@ -91,6 +91,7 @@ export class GameHud {
   private sceneMode: SceneMode = 'mine';
   private inspectedSlot: number | null = null;
   private adPaused = false;
+  private transitionPaused = false;
   private lastRenderViewKey = '';
   private lastNotifiedModalOpen = false;
   private onModalVisibilityChange?: (open: boolean) => void;
@@ -232,7 +233,7 @@ export class GameHud {
       toggleModal: (kind) => this.toggleModal(kind),
       getInspectedSlot: () => this.inspectedSlot,
       openPlotInspector: (slot) => this.openPlotInspector(slot),
-      isAdPaused: () => this.adPaused,
+      isAdPaused: () => this.adPaused || this.transitionPaused,
       onSyncPlots: this.onSyncPlots,
       onWeatherChange: this.onWeatherChange,
       onOverclockChange: this.onOverclockChange,
@@ -288,6 +289,10 @@ export class GameHud {
 
   public setAdPaused(paused: boolean): void {
     this.adPaused = paused;
+  }
+
+  public setTransitionPaused(paused: boolean): void {
+    this.transitionPaused = paused;
   }
 
   public isTutorialActive(): boolean {
@@ -475,7 +480,7 @@ export class GameHud {
     return `<div class="${cls}" data-toast-stack="true"></div>`;
   }
 
-  private updateViewportScale(): void {
+  public updateViewportScale(): void {
     applyHudViewportScale(this.root);
   }
 

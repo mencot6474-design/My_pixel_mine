@@ -58,6 +58,11 @@ import {
   shouldShowTwinTrialHudButton,
 } from '../src/ui/HudChromeRenderer';
 import { stepHudSlowTick } from '../src/ui/HudActionRouter';
+import {
+  clampLoadingProgress,
+  getModeLoadingLabels,
+  LoadingScreenController,
+} from '../src/ui/LoadingScreenUi';
 import { TwinTrialModalUi } from '../src/ui/TwinTrialModalUi';
 import { RiftModalUi } from '../src/ui/RiftModalUi';
 import { RiftArenaHudUi } from '../src/ui/RiftArenaHudUi';
@@ -478,10 +483,22 @@ describe('Tahap B HUD Modules', () => {
       expect(shopAnchors).toContain('data-shop-station="forge"');
 
       const bubbleHtml = buildShopChibiBubblesHtml([
-        { id: 'npc-1', x: 120, y: 240, text: 'Welcome to Plaza!' },
+        {
+          id: 'npc-1',
+          x: 120,
+          y: 240,
+          text: 'Welcome to <Plaza>!',
+          speakerName: 'Ember Knight',
+          accentColor: '#f97316',
+          opacity: 0.9,
+        },
       ]);
       expect(bubbleHtml).toContain('data-chibi-bubble="npc-1"');
-      expect(bubbleHtml).toContain('Welcome to Plaza!');
+      expect(bubbleHtml).toContain('Welcome to &lt;Plaza&gt;!');
+      expect(bubbleHtml).toContain('Ember Knight');
+      expect(bubbleHtml).toContain('background:#f97316');
+      expect(bubbleHtml).toContain('transform:translate(-50%,-100%)');
+      expect(bubbleHtml).toContain('mam-plaza-bubble');
 
       const altarAnchors = buildAltarAnchorsHtml([
         {
@@ -2540,6 +2557,74 @@ describe('Tahap B HUD Modules', () => {
       const novelIndexHtml = indexUi.renderModal();
       expect(novelIndexHtml).toContain('Scarlet Arcana');
       expect(novelIndexHtml).toContain('2,500,000 Gems');
+    });
+
+    it('tracks monotonic loading progress and waits until render completes before dismissing', async () => {
+      expect(clampLoadingProgress(0.35, 0.2)).toBe(0.35);
+      expect(clampLoadingProgress(0.15, 0.5)).toBe(0.5);
+      expect(clampLoadingProgress(1.8, 0.5)).toBe(1);
+
+      const classes = new Set<string>();
+      let removed = false;
+      const rootEl = {
+        classList: {
+          add: (cls: string) => classes.add(cls),
+          remove: (cls: string) => classes.delete(cls),
+        },
+        addEventListener: (_evt: string, fn: () => void) => setTimeout(fn, 0),
+        remove: () => {
+          removed = true;
+        },
+      };
+      const fillEl = { style: { width: '6%' } };
+      const pctEl = { textContent: '6%' };
+      const phaseEl = { textContent: '' };
+
+      const fakeDoc = {
+        getElementById: (id: string) => {
+          if (id === 'mamLoadingScreen') return rootEl;
+          if (id === 'mamLoadingBarFill') return fillEl;
+          if (id === 'mamLoadingPercent') return pctEl;
+          if (id === 'mamLoadingPhase') return phaseEl;
+          return null;
+        },
+      } as unknown as Document;
+
+      const controller = new LoadingScreenController(fakeDoc);
+      controller.setProgress(0.42, 'Loading ore pit...');
+      controller.setProgress(0.15, 'Should not regress');
+      expect(controller.getProgress()).toBe(0.42);
+      expect(fillEl.style.width).toBe('42%');
+      expect(pctEl.textContent).toBe('42%');
+      expect(phaseEl.textContent).toBe('Loading ore pit...');
+
+      await controller.completeAndDismiss('Mine Ready!');
+      expect(controller.isDismissed()).toBe(true);
+      expect(pctEl.textContent).toBe('100%');
+      expect(classes.has('is-done')).toBe(true);
+      expect(removed).toBe(true);
+
+      // Reopening for Plaza / Tower / Omega / Rift mode transitions resets state cleanly
+      controller.reopen(getModeLoadingLabels('omega').phase, getModeLoadingLabels('omega').tip);
+      expect(controller.isDismissed()).toBe(false);
+      expect(pctEl.textContent).toBe('8%');
+      expect(phaseEl.textContent).toBe('Entering Omega Sanctum...');
+      expect(classes.has('is-done')).toBe(false);
+      expect(getModeLoadingLabels('shop').phase).toContain('Plaza');
+      expect(getModeLoadingLabels('tower').phase).toContain('Gem Tower');
+      expect(getModeLoadingLabels('rift').phase).toContain('Rift');
+
+      const htmlSource = readFileSync(resolve(process.cwd(), 'index.html'), 'utf8');
+      expect(htmlSource).toContain('id="mamLoadingScreen"');
+      expect(htmlSource).toContain('id="mamLoadingBarFill"');
+      expect(htmlSource).toContain('id="mamLoadingPercent"');
+
+      const mainSource = readFileSync(resolve(process.cwd(), 'src/main.ts'), 'utf8');
+      const stopIdx = mainSource.lastIndexOf('cgLoadingStop()');
+      expect(mainSource.indexOf('scene.waitUntilReady(')).toBeGreaterThan(-1);
+      expect(mainSource.indexOf('scene.waitUntilReady(')).toBeLessThan(stopIdx);
+      expect(mainSource.indexOf('await waitForAnimationFrames')).toBeLessThan(stopIdx);
+      expect(stopIdx).toBeLessThan(mainSource.indexOf('cgGameplayStart()'));
     });
   });
 });

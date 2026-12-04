@@ -37,6 +37,7 @@ export class FusionStage2D {
   private animDuration = 2.0;
   private animElapsed = 0;
   private onAnimComplete?: () => void;
+  private readonly nodeLoadPromises: Promise<unknown>[] = [];
 
   private readonly centerX = 338;
   private readonly centerY = 398;
@@ -163,18 +164,21 @@ export class FusionStage2D {
     nodeRoot.addChild(ringGfx, sprite);
     this.ingredientsLayer.addChild(nodeRoot);
 
-    void loadCrispSpriteTexture(url, true)
-      .then((tex) => {
-        if (nodeRoot.destroyed) return;
-        sprite.texture = tex;
-        sprite.scale.set(54 / Math.max(1, tex.width, tex.height));
-      })
-      .catch(() => {});
+    this.nodeLoadPromises.push(
+      loadCrispSpriteTexture(url, true)
+        .then((tex) => {
+          if (nodeRoot.destroyed) return;
+          sprite.texture = tex;
+          sprite.scale.set(54 / Math.max(1, tex.width, tex.height));
+        })
+        .catch(() => {})
+    );
 
     this.ingredientNodes.push({ id, label, countText, x, y, root: nodeRoot, ringGfx, sprite, ready });
   }
 
   private clearNodes(): void {
+    this.nodeLoadPromises.length = 0;
     for (const n of this.ingredientNodes) {
       n.root.destroy({ children: true });
     }
@@ -256,6 +260,14 @@ export class FusionStage2D {
         ready: n.ready,
       };
     });
+  }
+
+  /** Resolves once fusion result Chibi and ingredient textures finish loading. */
+  public async whenReady(): Promise<void> {
+    await Promise.allSettled([
+      ...this.nodeLoadPromises,
+      this.resultSprite ? this.resultSprite.whenReady() : Promise.resolve(),
+    ]);
   }
 
   public destroy(): void {

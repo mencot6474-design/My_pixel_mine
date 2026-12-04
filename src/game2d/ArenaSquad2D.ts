@@ -180,6 +180,15 @@ export class ArenaSquad2D {
     return this.entries.size;
   }
 
+  /** Resolves when all currently deployed arena fighter Chibi sprites & enchant auras finish loading. */
+  public async whenReady(): Promise<void> {
+    const tasks: Promise<void>[] = [];
+    for (const entry of this.entries.values()) {
+      tasks.push(entry.sprite.whenReady());
+    }
+    await Promise.allSettled(tasks);
+  }
+
   public destroy(): void {
     for (const entry of this.entries.values()) {
       entry.sprite.destroy();

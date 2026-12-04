@@ -66,6 +66,7 @@ export class TowerArena2D {
   private bossShieldActive = false;
   private paused = false;
   private shieldAnimElapsed = 0;
+  private readonly pendingOrePromises = new Map<number, Promise<void>>();
 
   constructor(
     private readonly callbacks: MineSceneCallbacks,
@@ -193,13 +194,19 @@ export class TowerArena2D {
       slot.root.visible = !opts.isBossWave && Boolean(next && next.alive);
       if (next && next.alive) {
         if (prevOreId !== next.oreId) {
-          void loadCrispSpriteTexture(`/ores/${next.oreId}.webp`, true)
+          const task = loadCrispSpriteTexture(`/ores/${next.oreId}.webp`, true)
             .then((tex) => {
               if (slot.root.destroyed) return;
               slot.sprite.texture = tex;
               slot.sprite.scale.set(88 / Math.max(1, tex.width, tex.height));
             })
-            .catch(() => {});
+            .catch(() => {})
+            .finally(() => {
+              if (this.pendingOrePromises.get(slot.index) === task) {
+                this.pendingOrePromises.delete(slot.index);
+              }
+            });
+          this.pendingOrePromises.set(slot.index, task);
         }
       }
     }
@@ -319,6 +326,15 @@ export class TowerArena2D {
 
   public getPlotAnchors(): PlotAnchorScreen[] {
     return this.squad.getPlotAnchors(this.worldToScreen);
+  }
+
+  /** Resolves once tower squad Chibis, wave ores, and boss sprite finish loading. */
+  public async whenReady(): Promise<void> {
+    await Promise.allSettled([
+      this.squad.whenReady(),
+      ...this.pendingOrePromises.values(),
+      this.bossSprite ? this.bossSprite.whenReady() : Promise.resolve(),
+    ]);
   }
 
   public destroy(): void {

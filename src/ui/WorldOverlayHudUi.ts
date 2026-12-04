@@ -299,16 +299,49 @@ export function buildShopAnchorsHtml(anchors: ShopStationAnchor[]): string {
     .join('');
 }
 
+function escapeOverlayHtml(str: string): string {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function normalizeBubbleAccent(hex: string | undefined): string {
+  return hex && /^#[0-9a-fA-F]{6}$/.test(hex) ? hex : '#38bdf8';
+}
+
+/** Builds inner Sticker-Pop Deluxe dialogue bubble markup for a single Plaza Chibi. */
+function buildSingleShopBubbleInnerHtml(b: ShopChibiBubbleAnchor): string {
+  const accent = normalizeBubbleAccent(b.accentColor);
+  const safeText = escapeOverlayHtml(b.text);
+  const speakerHtml = b.speakerName
+    ? `<div class="flex items-center justify-center gap-1 mb-[2px]">
+         <span class="inline-block w-2 h-2 rounded-full border border-[#14111d] shrink-0" style="background:${accent}"></span>
+         <span class="text-[9.5px] font-black uppercase tracking-[0.04em] text-[#475569] leading-none truncate max-w-[140px]">${escapeOverlayHtml(b.speakerName)}</span>
+       </div>`
+    : '';
+  return `
+    <div class="pointer-events-none pb-[8px]" style="transform:translate(-50%,-100%);">
+      <div class="mam-plaza-bubble relative px-3 py-1.5 rounded-2xl border-[2.5px] border-[#14111d] text-[#14111d] shadow-[0_4px_0_#14111d,0_10px_20px_rgba(20,17,29,0.34)] max-w-[210px] text-center" style="background:linear-gradient(180deg,#fffdf8 0%,#fff3d6 100%);">
+        <div class="relative z-[1]">
+          ${speakerHtml}
+          <div class="text-[11.5px] font-black leading-[1.18] tracking-[0.01em] break-words">${safeText}</div>
+        </div>
+        <span class="absolute left-1/2 -bottom-[8px] w-[13px] h-[13px] bg-[#fff3d6] border-r-[2.5px] border-b-[2.5px] border-[#14111d] shadow-[2px_2px_0_rgba(20,17,29,0.22)]" style="transform:translateX(-50%) rotate(45deg);"></span>
+        <span class="absolute left-1/2 -bottom-[1px] w-[14px] h-[6px] bg-[#fff3d6] z-[1]" style="transform:translateX(-50%);"></span>
+      </div>
+    </div>
+  `;
+}
+
 /** Builds floating dialogue bubble HTML above Shop Plaza NPC Chibis. */
 export function buildShopChibiBubblesHtml(bubbles: ShopChibiBubbleAnchor[]): string {
   return bubbles
     .map(
       (b) => `
-          <div class="absolute -translate-x-1/2 -translate-y-full pointer-events-none" data-chibi-bubble="${b.id}">
-            <div class="relative px-3 py-1.5 rounded-2xl border-2 border-[#14111d] bg-[#fff8e7] text-[#14111d] text-[12px] font-black leading-tight whitespace-nowrap">
-              ${b.text}
-              <span class="absolute left-1/2 -bottom-[7px] -translate-x-1/2 w-3 h-3 bg-[#fff8e7] border-r-2 border-b-2 border-[#14111d] rotate-45"></span>
-            </div>
+          <div class="absolute pointer-events-none" data-chibi-bubble="${escapeOverlayHtml(b.id)}">
+            ${buildSingleShopBubbleInnerHtml(b)}
           </div>
         `
     )
@@ -382,7 +415,10 @@ export class WorldOverlayHudUi {
   >();
   private readonly mineOreBarNodes = new Map<number, { key: string; el: HTMLElement }>();
   private readonly shopNodeCache = new Map<string, { el: HTMLElement; x: number; y: number }>();
-  private readonly shopBubbleCache = new Map<string, { el: HTMLElement; x: number; y: number }>();
+  private readonly shopBubbleCache = new Map<
+    string,
+    { el: HTMLElement; key: string; x: number; y: number; opacity: number }
+  >();
   private readonly dmgNodePool: HTMLElement[] = [];
   private lastAutoDmgPopupAtMs = 0;
   private lastPlotLabelSyncAtMs = 0;
@@ -427,7 +463,7 @@ export class WorldOverlayHudUi {
     this.shopBubbleLayerEl = document.createElement('div');
     this.shopBubbleLayerEl.id = 'shopBubbleLayer';
     this.shopBubbleLayerEl.className =
-      'fixed inset-0 pointer-events-none z-[14] overflow-hidden';
+      'fixed inset-0 pointer-events-none z-[17] overflow-hidden';
     document.body.appendChild(this.shopBubbleLayerEl);
 
     this.omegaLayerEl = document.createElement('div');
@@ -842,7 +878,7 @@ export class WorldOverlayHudUi {
     if (!this.shopBubbleLayerEl) return;
     const { sceneMode, activeModal } = this.getUiContext();
     if ((sceneMode !== 'shop' && sceneMode !== 'fusion') || activeModal !== 'none' || bubbles.length === 0) {
-      if (this.shopBubbleLayerEl.innerHTML !== '') {
+      if (this.shopBubbleCache.size > 0 || this.shopBubbleLayerEl.innerHTML !== '') {
         this.shopBubbleLayerEl.innerHTML = '';
         this.shopBubbleLayerEl.dataset.keys = '';
         this.shopBubbleCache.clear();
@@ -850,30 +886,50 @@ export class WorldOverlayHudUi {
       return;
     }
 
-    const key = bubbles.map((b) => `${b.id}:${b.text}`).join('|');
-    if (this.shopBubbleLayerEl.dataset.keys !== key) {
-      this.shopBubbleLayerEl.dataset.keys = key;
-      this.shopBubbleLayerEl.innerHTML = buildShopChibiBubblesHtml(bubbles);
-      this.shopBubbleCache.clear();
-      this.shopBubbleLayerEl.querySelectorAll<HTMLElement>('[data-chibi-bubble]').forEach((el) => {
-        const id = el.dataset.chibiBubble;
-        if (id) {
-          el.style.left = '0px';
-          el.style.top = '0px';
-          this.shopBubbleCache.set(id, { el, x: NaN, y: NaN });
-        }
-      });
+    const activeIds = new Set(bubbles.map((b) => b.id));
+    for (const [cachedId, cached] of this.shopBubbleCache) {
+      if (!activeIds.has(cachedId)) {
+        cached.el.remove();
+        this.shopBubbleCache.delete(cachedId);
+      }
     }
 
+    const vw = typeof window !== 'undefined' ? Math.max(320, window.innerWidth || 1280) : 1280;
+    const minX = 96;
+    const maxX = Math.max(minX, vw - 96);
+
     for (const b of bubbles) {
-      const entry = this.shopBubbleCache.get(b.id);
-      if (!entry) continue;
-      const rx = Math.round(b.x);
-      const ry = Math.round(b.y);
+      const renderKey = `${b.id}:${b.speakerName ?? ''}:${b.accentColor ?? ''}:${b.text}`;
+      let entry = this.shopBubbleCache.get(b.id);
+      if (!entry || entry.key !== renderKey) {
+        if (entry) {
+          entry.el.innerHTML = buildSingleShopBubbleInnerHtml(b);
+          entry.key = renderKey;
+        } else {
+          const el = document.createElement('div');
+          el.className = 'absolute pointer-events-none';
+          el.dataset.chibiBubble = b.id;
+          el.style.left = '0px';
+          el.style.top = '0px';
+          el.innerHTML = buildSingleShopBubbleInnerHtml(b);
+          this.shopBubbleLayerEl.appendChild(el);
+          entry = { el, key: renderKey, x: NaN, y: NaN, opacity: -1 };
+          this.shopBubbleCache.set(b.id, entry);
+        }
+      }
+
+      const rx = Math.max(minX, Math.min(maxX, Math.round(b.x)));
+      const ry = Math.max(88, Math.round(b.y));
       if (entry.x !== rx || entry.y !== ry) {
         entry.x = rx;
         entry.y = ry;
         entry.el.style.translate = `${rx}px ${ry}px`;
+      }
+
+      const targetOpacity = b.opacity === undefined ? 1 : Math.max(0, Math.min(1, Math.round(b.opacity * 100) / 100));
+      if (entry.opacity !== targetOpacity) {
+        entry.opacity = targetOpacity;
+        entry.el.style.opacity = String(targetOpacity);
       }
     }
   }

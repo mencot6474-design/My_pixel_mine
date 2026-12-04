@@ -110,6 +110,8 @@ export class ChibiSprite2D {
   private enchantId: string | null = null;
   private auraFrames: Texture[] | null = null;
   private lastAuraFrameIdx = -1;
+  private poseReadyPromise: Promise<void>;
+  private auraReadyPromise: Promise<void> | null = null;
 
   constructor(def: ChibiDef, opts: ChibiSprite2DOptions = {}) {
     this.def = def;
@@ -136,8 +138,18 @@ export class ChibiSprite2D {
       this.root.cursor = 'pointer';
     }
 
-    void this.applyBasePose('idle');
-    void this.preloadAttackPose();
+    this.poseReadyPromise = Promise.allSettled([
+      this.applyBasePose('idle'),
+      this.preloadAttackPose(),
+    ]).then(() => undefined);
+  }
+
+  /** Resolves when initial idle/attack textures and any active enchant aura have finished loading. */
+  public async whenReady(): Promise<void> {
+    await Promise.allSettled([
+      this.poseReadyPromise,
+      this.auraReadyPromise ?? Promise.resolve(),
+    ]);
   }
 
   private getPoseUrl(state: ChibiAnimState): string {
@@ -252,7 +264,7 @@ export class ChibiSprite2D {
       return;
     }
 
-    void loadEnchantAuraFrames(nextId).then((frames) => {
+    this.auraReadyPromise = loadEnchantAuraFrames(nextId).then((frames) => {
       if (!frames || this.disposed || this.enchantId !== nextId) return;
       this.applyAuraFrames(frames);
     });

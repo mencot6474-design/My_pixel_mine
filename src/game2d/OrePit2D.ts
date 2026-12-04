@@ -87,6 +87,7 @@ export class OrePit2D {
   private pitCenterY = PIT_CENTER_Y;
   private customBackdropActive = false;
   private lastSpawnedOreId: string | null = null;
+  private readonly pendingNodeArtPromises = new Map<number, Promise<void>>();
 
   constructor(palette: MineWorldPalette) {
     this.activePalette = palette;
@@ -203,13 +204,14 @@ export class OrePit2D {
     if (node.artKey === nextKey && node.sprite.texture) return;
     const cached = getCachedSpriteTexture(path, true);
     if (cached) {
+      this.pendingNodeArtPromises.delete(node.id);
       node.artKey = nextKey;
       node.sprite.texture = cached;
       const maxDim = Math.max(1, cached.width, cached.height);
       node.sprite.scale.set(targetSize / maxDim);
       return;
     }
-    void loadCrispSpriteTexture(path, true)
+    const task = loadCrispSpriteTexture(path, true)
       .then((tex) => {
         if (node.root.destroyed) return;
         node.artKey = nextKey;
@@ -217,7 +219,25 @@ export class OrePit2D {
         const maxDim = Math.max(1, tex.width, tex.height);
         node.sprite.scale.set(targetSize / maxDim);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        if (this.pendingNodeArtPromises.get(node.id) === task) {
+          this.pendingNodeArtPromises.delete(node.id);
+        }
+      });
+    this.pendingNodeArtPromises.set(node.id, task);
+  }
+
+  /** Resolves once current ore/meteor node textures and active world ore sprites are warm in GPU cache. */
+  public async waitForLoadedArt(): Promise<void> {
+    if (typeof document === 'undefined') return;
+    const worldOrePreloads = getOresByWorld(this.activeWorldId).map((ore) =>
+      loadCrispSpriteTexture(`/ores/${ore.id}.webp`, true)
+    );
+    await Promise.allSettled([
+      ...this.pendingNodeArtPromises.values(),
+      ...worldOrePreloads,
+    ]);
   }
 
   private pickAlternatingWorldOre(variant: OreVariantDef, excludeId?: string, siblingIds?: Set<string>): OreDef {

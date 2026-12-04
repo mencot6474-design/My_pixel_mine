@@ -158,6 +158,14 @@ export class BossArena2D {
     return this.squad.getPlotAnchors(this.hooks.worldToScreen);
   }
 
+  /** Resolves once arena squad Chibis and Omega/Rift Boss sprite finish loading. */
+  public async whenReady(): Promise<void> {
+    await Promise.allSettled([
+      this.squad.whenReady(),
+      this.bossSprite ? this.bossSprite.whenReady() : Promise.resolve(),
+    ]);
+  }
+
   public destroy(): void {
     this.squad.destroy();
     this.bossSprite?.destroy();

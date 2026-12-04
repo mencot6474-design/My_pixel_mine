@@ -172,16 +172,20 @@ export interface TierAttackSpawnOptions {
   scaleMult?: number;
 }
 
-let preloadedAllTiers = false;
+let preloadPromise: Promise<void> | null = null;
 
 /** Preloads all 7 tier attack sprite sheets and the 7-row laser atlas once in browser environments. */
-export function preloadTierAttackVfx(): void {
-  if (preloadedAllTiers || typeof document === 'undefined') return;
-  preloadedAllTiers = true;
-  void loadSpriteSheetFrames(ATTACK_LASER_PATH, 1, ATTACK_LASER_ROWS, true);
-  for (const spec of Object.values(ATTACK_TIER_VFX_SPECS)) {
-    void loadSpriteSheetFrames(spec.path, ATTACK_VFX_COLS, ATTACK_VFX_ROWS, true);
-  }
+export function preloadTierAttackVfx(): Promise<void> {
+  if (typeof document === 'undefined') return Promise.resolve();
+  if (preloadPromise) return preloadPromise;
+  const tasks: Promise<unknown>[] = [
+    loadSpriteSheetFrames(ATTACK_LASER_PATH, 1, ATTACK_LASER_ROWS, true),
+    ...Object.values(ATTACK_TIER_VFX_SPECS).map((spec) =>
+      loadSpriteSheetFrames(spec.path, ATTACK_VFX_COLS, ATTACK_VFX_ROWS, true)
+    ),
+  ];
+  preloadPromise = Promise.allSettled(tasks).then(() => undefined);
+  return preloadPromise;
 }
 
 /**

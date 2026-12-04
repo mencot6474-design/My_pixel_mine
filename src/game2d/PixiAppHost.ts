@@ -43,6 +43,9 @@ export class PixiAppHost {
   private backdropVisible = false;
 
   private initialized = false;
+  private initPromise: Promise<void> | null = null;
+  private renderedFrames = 0;
+  private frameWaiters: Array<{ target: number; resolve: () => void }> = [];
   private destroyed = false;
   private adPaused = false;
   private pageHidden = false;
@@ -77,43 +80,145 @@ export class PixiAppHost {
     this.onStep = onStep;
     this.quality = initialQuality;
     if (typeof document === 'undefined') return;
+    if (this.initPromise) return this.initPromise;
 
-    await this.app.init({
-      resizeTo: this.mountEl,
-      resolution: computePixiResolution(this.quality),
-      autoDensity: true,
-      antialias: false,
-      roundPixels: false,
-      backgroundAlpha: 0,
-      powerPreference: 'high-performance',
-    });
+    this.initPromise = (async () => {
+      await this.app.init({
+        resizeTo: this.mountEl,
+        resolution: computePixiResolution(this.quality),
+        autoDensity: true,
+        antialias: false,
+        roundPixels: false,
+        backgroundAlpha: 0,
+        powerPreference: 'high-performance',
+      });
 
-    if (this.destroyed) {
-      this.app.destroy({ removeView: true }, { children: true });
+      if (this.destroyed) {
+        this.app.destroy({ removeView: true }, { children: true });
+        return;
+      }
+
+      this.initialized = true;
+      this.app.canvas.style.display = 'block';
+      this.app.canvas.style.width = '100%';
+      this.app.canvas.style.height = '100%';
+      this.mountEl.appendChild(this.app.canvas);
+
+      this.syncViewportLayout();
+      if (typeof ResizeObserver !== 'undefined') {
+        this.resizeObserver = new ResizeObserver(() => this.syncViewportLayout());
+        this.resizeObserver.observe(this.mountEl);
+      }
+
+      // PixiJS truncates (currentTime - _lastFrame | 0), so maxFPS=60 drops 16ms VSync ticks; 0 uses native 60Hz VSync cleanly.
+      this.app.ticker.maxFPS = this.fpsCap >= 60 ? 0 : this.fpsCap;
+      this.app.ticker.add(this.handleTick);
+    })();
+
+    return this.initPromise;
+  }
+
+  /** Resolves once initial PixiJS WebGL/Canvas setup completes (no-op in headless/test environments). */
+  public async whenInitialized(timeoutMs = 12000): Promise<void> {
+    if (this.initialized || this.destroyed || typeof document === 'undefined') return;
+    const pending = this.initPromise;
+    if (!pending) return;
+    await Promise.race([
+      pending.catch(() => {}),
+      new Promise<void>((resolve) => {
+        setTimeout(resolve, timeoutMs);
+      }),
+    ]);
+  }
+
+  private flushFrameWaiters(): void {
+    if (this.frameWaiters.length === 0) return;
+    const remaining: Array<{ target: number; resolve: () => void }> = [];
+    for (const waiter of this.frameWaiters) {
+      if (this.destroyed || this.renderedFrames >= waiter.target) {
+        waiter.resolve();
+      } else {
+        remaining.push(waiter);
+      }
+    }
+    this.frameWaiters = remaining;
+  }
+
+  /** Flushes an immediate render pass and resolves after N live ticker ticks (or RAF timeout fallback). */
+  public async waitForFrames(count = 2, timeoutMs = 2500): Promise<void> {
+    if (this.destroyed || typeof document === 'undefined') return;
+    await this.whenInitialized();
+    if (this.destroyed || !this.initialized) return;
+
+    try {
+      this.app.render();
+    } catch {
+      // Safe fallback if renderer is paused/headless
+    }
+
+    if (this.adPaused || this.pageHidden || typeof requestAnimationFrame !== 'function') {
+      await new Promise<void>((resolve) => {
+        if (typeof requestAnimationFrame !== 'function') {
+          resolve();
+          return;
+        }
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      });
       return;
     }
 
-    this.initialized = true;
-    this.app.canvas.style.display = 'block';
-    this.app.canvas.style.width = '100%';
-    this.app.canvas.style.height = '100%';
-    this.mountEl.appendChild(this.app.canvas);
+    const targetFrame = this.renderedFrames + Math.max(1, Math.round(count));
+    await new Promise<void>((resolve) => {
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve();
+      };
+      const timer = setTimeout(done, timeoutMs);
+      this.frameWaiters.push({ target: targetFrame, resolve: done });
+    });
+  }
 
-    this.syncViewportLayout();
-    if (typeof ResizeObserver !== 'undefined') {
-      this.resizeObserver = new ResizeObserver(() => this.syncViewportLayout());
-      this.resizeObserver.observe(this.mountEl);
+  /** Waits for the visible DOM backdrop <img> (if active) to finish network load and decode. */
+  public async waitForBackdropReady(timeoutMs = 6000): Promise<void> {
+    const img = this.backdropImg;
+    if (this.destroyed || !this.backdropVisible || !img || !this.backdropUrl || typeof document === 'undefined') {
+      return;
     }
 
-    // PixiJS truncates (currentTime - _lastFrame | 0), so maxFPS=60 drops 16ms VSync ticks; 0 uses native 60Hz VSync cleanly.
-    this.app.ticker.maxFPS = this.fpsCap >= 60 ? 0 : this.fpsCap;
-    this.app.ticker.add(this.handleTick);
+    if (!img.complete) {
+      await new Promise<void>((resolve) => {
+        let settled = false;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          img.removeEventListener('load', finish);
+          img.removeEventListener('error', finish);
+          resolve();
+        };
+        const timer = setTimeout(finish, timeoutMs);
+        img.addEventListener('load', finish, { once: true });
+        img.addEventListener('error', finish, { once: true });
+      });
+    }
+
+    if (!this.destroyed && img.naturalWidth > 0 && typeof img.decode === 'function') {
+      await Promise.race([
+        img.decode().catch(() => {}),
+        new Promise<void>((resolve) => setTimeout(resolve, Math.min(2000, timeoutMs))),
+      ]);
+    }
   }
 
   private readonly handleTick = (ticker: Ticker): void => {
     if (this.destroyed || this.adPaused || this.pageHidden) return;
     const dtSec = Math.min(0.1, Math.max(0.0001, ticker.deltaMS / 1000));
     this.onStep?.(dtSec);
+    this.renderedFrames++;
+    this.flushFrameWaiters();
   };
 
   public syncViewportLayout(): StageViewportTransform {
@@ -224,6 +329,7 @@ export class PixiAppHost {
   public destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
+    this.flushFrameWaiters();
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
     if (this.backdropImg) {

@@ -366,4 +366,46 @@ describe('PixiJS v8 2D Stage Foundation', () => {
     expect(computePitEventBonusGems(0, 'crystal_surge')).toBeGreaterThan(0);
     expect(CHIBI_CATALOG.length).toBeGreaterThan(20);
   });
+
+  it('resolves PixiAppHost and MineStage2D readiness gates cleanly in headless mode', async () => {
+    const mount = createFakeMountEl();
+    const stage = new MineStage2D(mount);
+    const phases: Array<{ p: number; label: string }> = [];
+    await stage.waitUntilReady((p, label) => {
+      phases.push({ p, label });
+    });
+    expect(phases.length).toBeGreaterThanOrEqual(4);
+    expect(phases[0].p).toBeGreaterThan(0);
+    expect(phases.at(-1)?.p).toBe(1);
+
+    for (const mode of ['shop', 'altar', 'fusion', 'tower', 'omega', 'rift'] as const) {
+      stage.setMode(mode);
+      const modePhases: number[] = [];
+      await stage.waitUntilModeReady(mode, (p) => modePhases.push(p));
+      expect(modePhases.at(-1)).toBe(1);
+    }
+    stage.destroy();
+  });
+
+  it('caps concurrent Plaza Chibi bubbles and provides speaker tint & fade opacity', () => {
+    const plaza = new ShopAltarStage2D();
+    plaza.syncPlazaMiners([
+      CHIBI_CATALOG[0].id,
+      CHIBI_CATALOG[1].id,
+      CHIBI_CATALOG[2].id,
+      CHIBI_CATALOG[3].id,
+    ]);
+    for (let i = 0; i < 60; i++) {
+      plaza.update(0.1, i * 0.1, 'shop');
+      const bubbles = plaza.getShopBubbleAnchors((x, y) => ({ x, y }));
+      expect(bubbles.length).toBeLessThanOrEqual(2);
+      for (const b of bubbles) {
+        expect(b.speakerName).toBeTruthy();
+        expect(b.accentColor).toMatch(/^#[0-9a-fA-F]{6}$/);
+        expect(b.opacity).toBeGreaterThanOrEqual(0);
+        expect(b.opacity).toBeLessThanOrEqual(1);
+      }
+    }
+    plaza.destroy();
+  });
 });

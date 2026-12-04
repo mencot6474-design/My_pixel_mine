@@ -15,7 +15,7 @@ import {
 import { getWeatherById, type WeatherId } from './game/WeatherData';
 import { CHIBI_CATALOG, getChibiById } from './game/ChibiCatalog';
 import { computeMeteorDynamicHp } from './game/PitDomain';
-import type { IMineStage, MineSceneCallbacks } from './game/StageContract';
+import type { IMineStage, MineSceneCallbacks, SceneMode } from './game/StageContract';
 import { STAGE_PEDESTAL_COUNT, WORLD_PALETTES } from './game/WorldPalettes';
 import { MineStage2D } from './game2d/MineStage2D';
 import {
@@ -29,16 +29,30 @@ import {
   isAdPlaying,
 } from './sdk/crazygames';
 import { GameHud } from './ui/GameHud';
+import {
+  getModeLoadingLabels,
+  LoadingScreenController,
+  waitForAnimationFrames,
+  waitForDocumentFonts,
+  waitForRenderedHudImages,
+} from './ui/LoadingScreenUi';
 
 async function bootstrap(): Promise<void> {
+  const loadingScreen = new LoadingScreenController();
+  loadingScreen.setProgress(0.08, 'Initializing game services...');
   window.addEventListener('contextmenu', (e) => e.preventDefault());
   await cgInit();
   cgBindAudioMuteListener((muted) => audio.setPortalMuted(muted));
   cgLoadingStart();
+  loadingScreen.setProgress(0.16, 'Constructing 2D mine & HUD...');
 
   const stageRoot = document.getElementById('stageRoot');
   const hudRoot = document.getElementById('hudRoot');
-  if (!stageRoot || !hudRoot) return;
+  if (!stageRoot || !hudRoot) {
+    cgLoadingStop();
+    await loadingScreen.completeAndDismiss();
+    return;
+  }
 
   const gameState = new GameState();
   let hud: GameHud | null = null;
@@ -181,13 +195,66 @@ async function bootstrap(): Promise<void> {
   const scene: IMineStage = new MineStage2D(stageRoot, stageCallbacks);
   scene.setWeather(gameState.weatherId);
 
+  let bootCompleted = false;
+  let loadedWorldId = gameState.activeWorldId;
+  let currentSceneMode: SceneMode = 'mine';
+  let transitionToken = 0;
+
+  const beginStageTransition = (
+    mode: SceneMode,
+    overrideLabels?: { phase: string; tip: string }
+  ): void => {
+    const myToken = ++transitionToken;
+    const labels = overrideLabels ?? getModeLoadingLabels(mode);
+    scene.setTransitionPaused?.(true);
+    hud?.setTransitionPaused(true);
+    loadingScreen.reopen(labels.phase, labels.tip);
+
+    void (async () => {
+      // Wait 1 microtask so GameHud.setSceneMode finishes syncTowerSceneVisual() & hud.render()
+      await Promise.resolve();
+      if (transitionToken !== myToken) return;
+
+      await Promise.all([
+        scene.waitUntilModeReady
+          ? scene.waitUntilModeReady(mode, (progress01, phase) => {
+              if (transitionToken === myToken) {
+                loadingScreen.setProgress(0.18 + progress01 * 0.72, phase);
+              }
+            })
+          : Promise.resolve(),
+        waitForRenderedHudImages(hudRoot, 4500),
+      ]);
+      if (transitionToken !== myToken) return;
+
+      loadingScreen.setProgress(0.95, 'Finalizing rendered frame...');
+      hud?.updateViewportScale();
+      await waitForAnimationFrames(2, 1000);
+      if (transitionToken !== myToken) return;
+
+      scene.setTransitionPaused?.(false);
+      hud?.setTransitionPaused(false);
+      await loadingScreen.completeAndDismiss('Ready!');
+    })();
+  };
+
   const syncWorldToScene = (): void => {
+    const nextWorldId = gameState.activeWorldId;
+    const worldChanged = bootCompleted && nextWorldId !== loadedWorldId;
+    loadedWorldId = nextWorldId;
     scene.setWorldState(
-      WORLD_PALETTES[gameState.activeWorldId],
+      WORLD_PALETTES[nextWorldId],
       gameState.getOreHpScale(),
       gameState.getActiveOreNodeCount(),
       gameState.getRespawnSpeedMult()
     );
+    if (worldChanged && scene.getMode() === 'mine') {
+      const worldName = WORLDS.find((w) => w.id === nextWorldId)?.name ?? nextWorldId;
+      beginStageTransition('mine', {
+        phase: `Traveling to ${worldName}...`,
+        tip: 'Loading world backdrop, ores & diorama stage...',
+      });
+    }
   };
 
   const spawnMeteorIfAllowed = (weatherId: WeatherId, toastText?: string): void => {
@@ -220,7 +287,12 @@ async function bootstrap(): Promise<void> {
       scene.focusPlot(slot);
     },
     (mode) => {
+      const prevMode = currentSceneMode;
+      currentSceneMode = mode;
       scene.setMode(mode);
+      if (bootCompleted && (mode !== prevMode || mode === 'omega' || mode === 'rift' || mode === 'tower')) {
+        beginStageTransition(mode);
+      }
     },
     (enchantId, onComplete) => {
       scene.triggerEnchantSpin(enchantId, onComplete);
@@ -375,14 +447,8 @@ async function bootstrap(): Promise<void> {
     setAudioMuted: (muted) => audio.setAdMuted(muted),
   });
 
-  if (!hud.isTutorialActive()) {
-    const offlineSummary = gameState.evaluateOfflineEarnings(Date.now());
-    if (offlineSummary) {
-      hud.openModal('offline');
-    }
-    if (gameState.autoMeteor) {
-      spawnMeteorIfAllowed(gameState.weatherId);
-    }
+  if (!hud.isTutorialActive() && gameState.autoMeteor) {
+    spawnMeteorIfAllowed(gameState.weatherId);
   }
   const syncRiftGateVisual = (nowMs: number): void => {
     const snap = gameState.getRiftWindowSnapshot(nowMs);
@@ -392,6 +458,32 @@ async function bootstrap(): Promise<void> {
     scene.setRiftGateStatus(snap.isOpen, snap.isOpen ? `RIFT OPEN ${mm}:${ss}` : `RIFT IN ${mm}:${ss}`);
   };
   syncRiftGateVisual(Date.now());
+
+  const fontsTask = waitForDocumentFonts(2500);
+  const stageTask = scene.waitUntilReady
+    ? scene.waitUntilReady((progress01, phase) => {
+        loadingScreen.setProgress(0.22 + progress01 * 0.66, phase);
+      })
+    : Promise.resolve();
+  const hudImagesTask = waitForRenderedHudImages(hudRoot, 4500);
+
+  await Promise.all([fontsTask, stageTask, hudImagesTask]);
+  loadingScreen.setProgress(0.95, 'Finalizing rendered scene...');
+  hud.updateViewportScale();
+  await waitForAnimationFrames(2, 1000);
+
+  audio.setSceneMode('mine');
+  cgLoadingStop();
+  await loadingScreen.completeAndDismiss('Mine Ready!');
+  bootCompleted = true;
+
+  if (!hud.isTutorialActive()) {
+    const offlineSummary = gameState.evaluateOfflineEarnings(Date.now());
+    if (offlineSummary) {
+      hud.openModal('offline');
+    }
+  }
+  nextPitEventAt = Date.now() + rollNextPitEventCooldownSec() * 1000;
 
   window.setInterval(() => {
     const now = Date.now();
@@ -417,8 +509,6 @@ async function bootstrap(): Promise<void> {
     }
   }, 1000);
 
-  audio.setSceneMode('mine');
-  cgLoadingStop();
   if (document.hidden) {
     scene.setPageHidden(true);
   } else {

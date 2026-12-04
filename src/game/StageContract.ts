@@ -67,6 +67,9 @@ export interface ShopChibiBubbleAnchor {
   x: number;
   y: number;
   text: string;
+  speakerName?: string;
+  accentColor?: string;
+  opacity?: number;
 }
 
 export interface AltarPedestalAnchor {
@@ -258,8 +261,11 @@ export interface IMineStage {
   setGraphicsQuality(quality: GraphicsQuality): void;
   setModalBackdropThrottled(throttled: boolean): void;
   setAdPaused(paused: boolean): void;
+  setTransitionPaused?(paused: boolean): void;
   setPageHidden(hidden: boolean): void;
   setFpsCap(cap: FpsCap): void;
   setRiftGateStatus(isOpen: boolean, labelText: string): void;
+  waitUntilReady?(onProgress?: (progress01: number, phase: string) => void): Promise<void>;
+  waitUntilModeReady?(mode: SceneMode, onProgress?: (progress01: number, phase: string) => void): Promise<void>;
   destroy(): void;
 }
