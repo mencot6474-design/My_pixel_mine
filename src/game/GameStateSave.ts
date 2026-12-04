@@ -9,6 +9,7 @@ import {
   WorldId,
   WORLDS,
 } from './GameData';
+import type { AscensionUpgradeId } from './AscensionDomain';
 import { getRelicById, MAX_EQUIPPED_RELICS } from './RelicData';
 import {
   CareerStats,
@@ -158,6 +159,12 @@ export interface SavePayload {
   riftPassAttemptsUsed?: number;
   riftBestDamage?: number;
   riftBestTier?: number;
+  ascensionCount?: number;
+  ascensionCoins?: number;
+  ascensionUnlocks?: AscensionUpgradeId[];
+  commanderChibiId?: string | null;
+  autoUpgradePlots?: boolean;
+  towerBestEndlessFloor?: number;
 }
 
 export interface SaveableGameState {
@@ -191,6 +198,7 @@ export interface SaveableGameState {
   discovered: Set<string>;
   activeBoosts: Record<string, number>;
   towerBestFloor: number;
+  towerBestEndlessFloor: number;
   towerKeys: number;
   towerLastKeyRegenAt: number;
   towerClaimedMilestones: number[];
@@ -223,6 +231,11 @@ export interface SaveableGameState {
   riftPassAttemptsUsed: number;
   riftBestDamage: number;
   riftBestTier: number;
+  ascensionCount: number;
+  ascensionCoins: number;
+  ascensionUnlocks: Set<AscensionUpgradeId>;
+  commanderChibiId: string | null;
+  autoUpgradePlots: boolean;
 }
 
 /** Maps retired World 2–5 ore IDs onto current catalog ore IDs. */
@@ -331,6 +344,7 @@ export function serializeSavePayload(state: SaveableGameState): SavePayload {
       dicePity: state.towerDicePity,
       coins: state.towerCoins,
     },
+    towerBestEndlessFloor: state.towerBestEndlessFloor,
     omega: {
       keys: state.omegaKeys,
       lastKeyRegenAt: state.omegaLastKeyRegenAt,
@@ -362,6 +376,11 @@ export function serializeSavePayload(state: SaveableGameState): SavePayload {
     riftPassAttemptsUsed: state.riftPassAttemptsUsed,
     riftBestDamage: state.riftBestDamage,
     riftBestTier: state.riftBestTier,
+    ascensionCount: state.ascensionCount,
+    ascensionCoins: state.ascensionCoins,
+    ascensionUnlocks: Array.from(state.ascensionUnlocks),
+    commanderChibiId: state.commanderChibiId,
+    autoUpgradePlots: state.autoUpgradePlots,
   };
 }
 
@@ -556,18 +575,52 @@ export function deserializeSaveJson(
       );
     }
     if (typeof data.autoMeteor === 'boolean') state.autoMeteor = data.autoMeteor;
+    if (typeof data.ascensionCount === 'number' && Number.isFinite(data.ascensionCount)) {
+      state.ascensionCount = Math.max(0, Math.floor(data.ascensionCount));
+    }
+    if (typeof data.ascensionCoins === 'number' && Number.isFinite(data.ascensionCoins)) {
+      state.ascensionCoins = Math.max(0, Math.floor(data.ascensionCoins));
+    }
+    if (Array.isArray(data.ascensionUnlocks)) {
+      const validUnlocks = new Set<AscensionUpgradeId>([
+        'commander_slot',
+        'overkill_splash',
+        'relic_slot_4',
+        'fever_floor',
+        'auto_upgrade_plot',
+        'dual_pit_event',
+        'enchant_lock',
+      ]);
+      state.ascensionUnlocks = new Set(
+        data.ascensionUnlocks.filter((id): id is AscensionUpgradeId => validUnlocks.has(id as AscensionUpgradeId))
+      );
+    }
+    if (typeof data.commanderChibiId === 'string' && getChibiById(data.commanderChibiId)) {
+      state.commanderChibiId = data.commanderChibiId;
+    } else if (data.commanderChibiId === null) {
+      state.commanderChibiId = null;
+    }
+    if (typeof data.autoUpgradePlots === 'boolean') {
+      state.autoUpgradePlots = data.autoUpgradePlots;
+    }
+    if (typeof data.towerBestEndlessFloor === 'number' && Number.isFinite(data.towerBestEndlessFloor)) {
+      state.towerBestEndlessFloor = Math.max(0, Math.floor(data.towerBestEndlessFloor));
+    }
     if (Array.isArray(data.craftedRelics)) {
       state.craftedRelics = new Set(
         data.craftedRelics.filter((id) => Boolean(getRelicById(id)))
       );
     }
     if (Array.isArray(data.equippedRelics)) {
+      const maxRelics = state.ascensionUnlocks.has('relic_slot_4')
+        ? MAX_EQUIPPED_RELICS + 1
+        : MAX_EQUIPPED_RELICS;
       const validEquipped: string[] = [];
       for (const id of data.equippedRelics) {
         if (
           state.craftedRelics.has(id) &&
           !validEquipped.includes(id) &&
-          validEquipped.length < MAX_EQUIPPED_RELICS
+          validEquipped.length < maxRelics
         ) {
           validEquipped.push(id);
         }

@@ -2,12 +2,9 @@ import { audio } from '../audio/AudioManager';
 import { getChibiById } from '../game/ChibiCatalog';
 import { GameState } from '../game/GameState';
 import { chibiPortraitHtml, rarityCardClasses, rarityVars, renderModalShell, renderRarityBadgeHtml } from './HudShared';
+import { hudIconHtml } from './HudIcons';
 
-const DAILY_CALENDAR_SVG = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true">
-  <rect x="3" y="5" width="18" height="16" rx="3" fill="#ffffff" stroke="#14111d" stroke-width="2"/>
-  <path d="M3 10h18M8 3v4M16 3v4" stroke="#14111d" stroke-width="2" stroke-linecap="round"/>
-  <path d="M12 12.6l1.1 2.2 2.4.35-1.75 1.7.42 2.4-2.17-1.15-2.17 1.15.42-2.4-1.75-1.7 2.4-.35L12 12.6Z" fill="#a855f7" stroke="#14111d" stroke-width="1.2" stroke-linejoin="round"/>
-</svg>`;
+const DAILY_CALENDAR_SVG = hudIconHtml('daily', 20, 'Daily Login');
 
 export class DailyLoginModalUi {
   constructor(

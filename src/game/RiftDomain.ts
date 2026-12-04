@@ -1,4 +1,5 @@
 import { STAGE_PEDESTAL_COUNT } from './WorldPalettes';
+import type { TacticalCombatModifiers } from './TacticalCommandDomain';
 import {
   ANOMALY_CHIBI_DEFS,
   type AnomalyChibiId,
@@ -274,7 +275,8 @@ export function applyRiftSquadStrikeDomain(
   slotIndex: number,
   attackInterval: number,
   _isUltimate = false,
-  rng: () => number = Math.random
+  rng: () => number = Math.random,
+  tacticalMods?: TacticalCombatModifiers
 ): { dmgDealt: number; isCrit: boolean; newTier: number; tierUp: boolean } {
   const battle = ctx.riftBattle;
   if (!battle) return { dmgDealt: 0, isCrit: false, newTier: 0, tierUp: false };
@@ -285,14 +287,16 @@ export function applyRiftSquadStrikeDomain(
 
   const surgeMult = battle.anomalyId === 'overclock-surge' ? 1.3 : 1;
   const echoMult = battle.anomalyId === 'mirror-echo' ? 1.35 : 1;
-  const critBonus = battle.anomalyId === 'hyper-crit' ? 0.25 : 0;
+  const critBonus = (battle.anomalyId === 'hyper-crit' ? 0.25 : 0) + (tacticalMods?.critChanceBonus ?? 0);
   const critChance = Math.min(0.95, st.critChance + critBonus);
   const isCrit = rng() < critChance;
-  const critMult = isCrit ? st.critMult * (battle.anomalyId === 'hyper-crit' ? 1.5 : 1) : 1;
+  const critMult = isCrit
+    ? st.critMult * (battle.anomalyId === 'hyper-crit' ? 1.5 : 1) + (tacticalMods?.critDmgBonus ?? 0)
+    : 1;
 
   const dmgDealt = Math.max(
     1,
-    Math.round(st.dmg * Math.max(0.05, attackInterval) * surgeMult * echoMult * critMult)
+    Math.round(st.dmg * Math.max(0.05, attackInterval) * surgeMult * echoMult * (tacticalMods?.dmgMult ?? 1) * critMult)
   );
   const { newTier, tierUp } = addBattleDamage(battle, dmgDealt);
   return { dmgDealt, isCrit, newTier, tierUp };

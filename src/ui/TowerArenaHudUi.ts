@@ -14,43 +14,17 @@ import {
   TOWER_MAX_FLOOR,
   TOWER_ORE_ROCKS_PER_WAVE,
 } from '../game/TowerData';
-import { towerBlessingIconHtml, towerIconHtml } from './HudIcons';
+import { stickerIconHtml, towerBlessingIconHtml, towerIconHtml } from './HudIcons';
 import { chibiPortraitHtml, ModalKind } from './HudShared';
+import { renderTacticalCommandBarHtml } from './TacticalCommandHudUi';
 
-const BATTLE_SHIELD_SVG = `<svg viewBox="0 0 24 24" width="15" height="15" class="shrink-0" fill="none" aria-hidden="true">
-  <defs>
-    <linearGradient id="mam-b-shield" x1="4" y1="2" x2="20" y2="22" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#e0f2fe"/>
-      <stop offset="45%" stop-color="#38bdf8"/>
-      <stop offset="100%" stop-color="#0369a1"/>
-    </linearGradient>
-  </defs>
-  <path d="M12 2.5L19.5 5.5V11.6C19.5 16.4 16.3 20.1 12 21.8C7.7 20.1 4.5 16.4 4.5 11.6V5.5L12 2.5Z" fill="url(#mam-b-shield)" stroke="#e0f2fe" stroke-width="1.6" stroke-linejoin="round"/>
-  <path d="M12 5.2L16.8 7.2V11.5C16.8 14.8 14.7 17.5 12 18.8C9.3 17.5 7.2 14.8 7.2 11.5V7.2L12 5.2Z" fill="#0c4a6e" fill-opacity="0.55"/>
-  <path d="M12 7.4L13.4 11L12 14.6L10.6 11L12 7.4Z" fill="#ffffff"/>
-</svg>`;
+const BATTLE_SHIELD_SVG = stickerIconHtml('squad_shield', 16, 'Shield');
 
-const BATTLE_BOLT_SVG = `<svg viewBox="0 0 24 24" width="14" height="14" class="shrink-0" fill="none" aria-hidden="true">
-  <path d="M13.5 2L5 13H11.5L10.2 22L19 10.6H12.6L13.5 2Z" fill="#fde047" stroke="#ffffff" stroke-width="1.4" stroke-linejoin="round"/>
-</svg>`;
+const BATTLE_BOLT_SVG = stickerIconHtml('burst_sync', 15, 'Burst');
 
-const BATTLE_PICKAXE_SVG = `<svg viewBox="0 0 24 24" width="15" height="15" class="shrink-0" fill="none" aria-hidden="true">
-  <defs>
-    <linearGradient id="mam-b-pick" x1="3" y1="3" x2="21" y2="14" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#e0f2fe"/>
-      <stop offset="50%" stop-color="#38bdf8"/>
-      <stop offset="100%" stop-color="#2563eb"/>
-    </linearGradient>
-  </defs>
-  <path d="M14.2 9.8L4.4 19.6" stroke="#f59e0b" stroke-width="2.6" stroke-linecap="round"/>
-  <path d="M14.2 9.8L4.4 19.6" stroke="#fde68a" stroke-width="1" stroke-linecap="round"/>
-  <path d="M8.2 4.2C12.2 3.4 16.5 5 19.6 8.2C20.5 9.1 21 10.2 21.2 11.4L17.8 11.9C17.2 10.6 16.3 9.5 15.2 8.7L12.1 11.8L10.3 10L13.4 6.9C11.9 6.2 10.2 5.9 8.6 6.2L8.2 4.2Z" fill="url(#mam-b-pick)" stroke="#e0f2fe" stroke-width="1.2" stroke-linejoin="round"/>
-</svg>`;
+const BATTLE_PICKAXE_SVG = stickerIconHtml('blessing_breaker_click', 16, 'Pickaxe');
 
-const BATTLE_TIMER_SVG = `<svg viewBox="0 0 24 24" width="14" height="14" class="shrink-0" fill="none" aria-hidden="true">
-  <circle cx="12" cy="13" r="8" stroke="currentColor" stroke-width="2"/>
-  <path d="M9.5 2.8H14.5M12 13L15.2 9.8M12 5V2.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-</svg>`;
+const BATTLE_TIMER_SVG = stickerIconHtml('blessing_chrono_shard', 15, 'Timer');
 
 const MAX_INLINE_BUFF_PILLS = 5;
 
@@ -90,7 +64,7 @@ export class TowerArenaHudUi {
   public renderTowerArenaHud(currencyRailHtml: string, toastStackHtml: string): string {
     const run = this.state.towerRun;
     if (!run) return '';
-    const floorDef = getTowerFloorDef(run.floor);
+    const floorDef = getTowerFloorDef(run.floor, Boolean(run.isEndless));
     const hpPct = run.maxHp > 0 ? Math.max(0, Math.min(100, (run.hp / run.maxHp) * 100)) : 0;
     const timerDanger = run.timeLeft <= 5;
     const effDps = this.state.getTowerEffectiveDps();
@@ -307,8 +281,8 @@ export class TowerArenaHudUi {
     const emblemSvg = run.isBossWave
       ? bossDef
         ? `<span class="w-full h-full inline-flex items-center justify-center [&_.mam-chibi-portrait]:w-full [&_.mam-chibi-portrait]:h-full [&_img]:w-full [&_img]:h-full [&_img]:object-contain">${chibiPortraitHtml(bossDef, { draggable: false })}</span>`
-        : `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true"><path d="M4 17L6 7L12 11L18 7L20 17H4Z" fill="#fde047" stroke="#14111d" stroke-width="1.6" stroke-linejoin="round"/><circle cx="12" cy="14" r="1.6" fill="#be123c"/></svg>`
-      : `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true"><polygon points="12,3 20,7.5 20,16.5 12,21 4,16.5 4,7.5" fill="#38bdf8" stroke="#14111d" stroke-width="1.8"/><circle cx="12" cy="12" r="2.6" fill="#ffffff"/></svg>`;
+        : stickerIconHtml('blessing_boss_slayer', 18, 'Boss')
+      : stickerIconHtml('synergy_prism', 18, 'Ore Wave');
     const stripeOverlay =
       'linear-gradient(-45deg,rgba(255,255,255,0.2) 25%,transparent 25%,transparent 50%,rgba(255,255,255,0.2) 50%,rgba(255,255,255,0.2) 75%,transparent 75%,transparent 100%)';
     const barFillBg = run.isBossWave
@@ -347,7 +321,7 @@ export class TowerArenaHudUi {
                     <span>W${floorDef.worldIndex + 1} ${floorDef.world.name.toUpperCase()}</span>
                   </span>
                   <span class="mam-tower-pill bg-[#bae6fd] text-[#14111d]" data-tower-floor-wave="true">
-                    FL ${run.floor}/${TOWER_MAX_FLOOR} • W${run.wave}/${run.maxWaves}
+                    ${run.isEndless ? `∞ FL ${run.floor}` : `FL ${run.floor}/${TOWER_MAX_FLOOR}`} • W${run.wave}/${run.maxWaves}
                   </span>
                   <span class="mam-tower-pill bg-white text-[#7c3aed]">
                     ✦ ${floorDef.anomaly.name}
@@ -399,6 +373,9 @@ export class TowerArenaHudUi {
       </div>
 
       <div class="mam-battle-dock absolute bottom-3 left-1/2 -translate-x-1/2 w-[min(820px,calc(100%-24px))] px-3 py-2 flex flex-col gap-1.5 pointer-events-auto z-20">
+        <div class="flex justify-center -mt-[62px] pb-2 pointer-events-none">
+          ${renderTacticalCommandBarHtml(this.state.getTacticalCommandSnapshot(), 'tower')}
+        </div>
         ${blessingsPopoverHtml}
         <div class="w-full grid grid-cols-6 @max-[720px]:grid-cols-3 gap-1.5">
           <div class="mam-battle-stat-cell bg-[#fce7f3]">
@@ -445,7 +422,7 @@ export class TowerArenaHudUi {
     }
     const waveTitleEl = root.querySelector<HTMLElement>('[data-tower-wave-title="true"]');
     if (waveTitleEl && !run.isBossWave) {
-      const floorDef = getTowerFloorDef(run.floor);
+      const floorDef = getTowerFloorDef(run.floor, Boolean(run.isEndless));
       waveTitleEl.textContent = `WAVE ${run.wave}/9 • ${floorDef.world.name.toUpperCase()} ORES`;
     }
     const hpPct = run.maxHp > 0 ? Math.max(0, Math.min(100, (run.hp / run.maxHp) * 100)) : 0;

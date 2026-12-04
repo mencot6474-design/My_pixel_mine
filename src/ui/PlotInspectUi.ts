@@ -27,7 +27,7 @@ import {
   type UpgradeBuyMode,
 } from '../game/UpgradeBulkHelper';
 import { fmtInt, fmtMoney, fmtPct, fmtShort } from '../game/NumberFormat';
-import { enchantAuraIconHtml, hudIconHtml, pickaxeIconHtml } from './HudIcons';
+import { enchantAuraIconHtml, hudIconHtml, pickaxeIconHtml, stickerIconHtml } from './HudIcons';
 import {
   bindEnchantHoverInspector,
   formatCountdownTimer,
@@ -180,12 +180,12 @@ export class PlotInspectUi {
         <div class="flex items-center justify-between gap-2 shrink-0">
           <div class="flex items-center gap-2 min-w-0">
             <button class="h-10 @max-[720px]:h-9 px-4 @max-[720px]:px-3 rounded-2xl border-[2.5px] border-[#14111d] bg-[#fb923c] hover:bg-[#fdba74] text-[#14111d] text-[15px] @max-[720px]:text-[13px] font-black inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-transform duration-150 ease-out hover:scale-[0.97] active:scale-[0.94]" data-inspect-action="exit">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>
+              <span class="text-[16px] font-black leading-none" aria-hidden="true">←</span>
               <span>Exit</span>
             </button>
             <div class="h-10 @max-[720px]:h-9 px-3.5 rounded-2xl border-[2.5px] border-[#14111d] bg-[#fff8e7] text-[#14111d] inline-flex items-center gap-2 shrink-0 @max-[480px]:hidden">
               <span class="w-6 h-6 rounded-lg bg-[#fde047] border-[1.5px] border-[#14111d] inline-flex items-center justify-center shrink-0" aria-hidden="true">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="#14111d"><path d="M3 18h18v2H3v-2zm0-2l2-10 5 4 2-6 2 6 5-4 2 10H3z"/></svg>
+                ${stickerIconHtml('blessing_boss_slayer', 16, 'Mastery')}
               </span>
               <span class="text-[15px] @max-[720px]:text-[13px] font-black tracking-tight whitespace-nowrap">Chibi Upgrade</span>
             </div>
@@ -489,7 +489,7 @@ export class PlotInspectUi {
     }
 
     const equippedCheckHtml =
-      '<span class="absolute -top-1.5 -right-1.5 z-[5] w-[19px] h-[19px] rounded-full bg-[#2ee59d] border-2 border-[#14111d] flex items-center justify-center pointer-events-none" aria-label="Equipped"><svg width="10" height="10" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2.2 6.3L4.8 8.9L9.8 3.3" stroke="#14111d" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>';
+      '<span class="absolute -top-1.5 -right-1.5 z-[5] w-[19px] h-[19px] rounded-full bg-[#2ee59d] border-2 border-[#14111d] flex items-center justify-center pointer-events-none text-[11px] font-black leading-none text-[#14111d]" aria-label="Equipped">✓</span>';
 
     if (this.inspectTab === 'pickaxe') {
       const sorted = sortInspectPickaxes(PICKAXES, {

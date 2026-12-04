@@ -14,7 +14,7 @@ import {
 import { GameState } from '../game/GameState';
 import { fmtInt, fmtMoney, fmtPct, fmtShort } from '../game/NumberFormat';
 import { isTeamPresetPopulated, TEAM_PRESET_COUNT } from '../game/TeamPresetsDomain';
-import { gemPotionIconHtml, hudIconHtml, oreIconSvg } from './HudIcons';
+import { gemPotionIconHtml, hudIconHtml, oreIconSvg, stickerIconHtml } from './HudIcons';
 import {
   applyInspectRing,
   chibiPortraitHtml,
@@ -353,8 +353,8 @@ export class InventoryModalUi {
   }
 
   private buildTeamPresetsBarHtml(): string {
-    const squadIconSvg = `<svg class="w-4 h-4 shrink-0" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 2.5L16.5 5.2V10.1C16.5 14 13.7 16.9 10 18C6.3 16.9 3.5 14 3.5 10.1V5.2L10 2.5Z" fill="#38bdf8" stroke="#14111d" stroke-width="1.7" stroke-linejoin="round"/><path d="M10 6.2L11.2 8.7L13.9 9.1L11.9 11L12.4 13.7L10 12.4L7.6 13.7L8.1 11L6.1 9.1L8.8 8.7L10 6.2Z" fill="#fde047" stroke="#14111d" stroke-width="1"/></svg>`;
-    const saveIconSvg = `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 2.5H11L13.5 5V13.5H3V2.5Z" fill="#ffffff" stroke="#14111d" stroke-width="1.4" stroke-linejoin="round"/><path d="M5.5 2.5V6H10.5V2.5M5.5 13.5V9.5H10.5V13.5" stroke="#14111d" stroke-width="1.3"/></svg>`;
+    const squadIconSvg = stickerIconHtml('squad_shield', 18, 'Squad');
+    const saveIconSvg = stickerIconHtml('save_disk', 15, 'Save Preset');
     const slotPillColors = ['bg-[#7dd3fc]', 'bg-[#d8b4fe]', 'bg-[#6ee7b7]'];
 
     const itemsHtml = Array.from({ length: TEAM_PRESET_COUNT }, (_, idx) => {

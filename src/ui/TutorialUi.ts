@@ -1,5 +1,6 @@
 import { assetUrl } from '../game/AssetUrl';
 import { audio } from '../audio/AudioManager';
+import type { TutorialFocusTarget } from '../game/StageContract';
 import { enchantDiceIconHtml, hudIconHtml } from './HudIcons';
 
 export const TUTORIAL_REWARD_GEMS = 150;
@@ -31,6 +32,7 @@ export interface TutorialStageMeta {
 export interface TutorialAutoCloseHooks {
   onClosePlotInspect?: () => void;
   onCloseModal?: () => void;
+  onSetFocusTarget?: (target: TutorialFocusTarget) => void;
 }
 
 const TUTORIAL_STORAGE_KEY = 'mam_tutorial_done_v1';
@@ -61,9 +63,9 @@ const DIALOG_COPY: Record<Exclude<TutorialStep, 'done'>, TutorialDialogCopy> = {
   'mine-ore': {
     stage: 1,
     stageLabel: 'Mine',
-    text: 'Watch your Chibi auto-mine the glowing Ore in the pit until it shatters!',
-    hint: 'Your Chibi auto-mines the center ore',
-    badge: 'AUTO-MINING ORE',
+    text: 'No tapping needed! Watch Onee auto-mine the glowing Ore for you (~2s)...',
+    hint: 'No click needed — watching Onee break the ore...',
+    badge: 'ONEE AUTO-MINING',
     allowCanvas: true,
     topCard: true,
   },
@@ -115,9 +117,9 @@ const DIALOG_COPY: Record<Exclude<TutorialStep, 'done'>, TutorialDialogCopy> = {
   'click-sell-shop': {
     stage: 4,
     stageLabel: 'Sell',
-    text: 'Welcome to Shop Plaza! Click the Sell shop building or Sell button below.',
-    hint: 'Click Sell shop',
-    badge: 'SELL SHOP',
+    text: 'Welcome to Shop Plaza! Click the Sell Items stall or Sell button below.',
+    hint: 'Click Sell Items',
+    badge: 'SELL ITEMS',
     domSelector: '[data-shop-station="sell"], [data-action="open-sell-shop"]',
     allowCanvas: true,
     topCard: true,
@@ -153,14 +155,10 @@ export function getTutorialStageMeta(step: Exclude<TutorialStep, 'done'>): Tutor
   return { stage: copy.stage, total: 5, label: copy.stageLabel };
 }
 
-function crystalPointerSvg(dir: 'down' | 'up' | 'left' | 'right', accent = '#fbbf24'): string {
-  const rot = dir === 'down' ? 0 : dir === 'up' ? 180 : dir === 'left' ? 90 : -90;
-  return `
-  <svg width="32" height="32" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg"
-    style="transform:rotate(${rot}deg)">
-    <path d="M20 35L7 17L14.5 17L14.5 6L25.5 6L25.5 17L33 17L20 35Z" fill="${accent}" stroke="#14111d" stroke-width="3" stroke-linejoin="round"/>
-    <path d="M20 31L11.5 19.5H17V9H23V19.5H28.5L20 31Z" fill="white" fill-opacity="0.32"/>
-  </svg>`;
+function crystalPointerSvg(dir: 'down' | 'up' | 'left' | 'right', _accent = '#fbbf24'): string {
+  // tempo_surge points right by default (0deg); rotate to target direction
+  const rot = dir === 'right' ? 0 : dir === 'down' ? 90 : dir === 'left' ? 180 : -90;
+  return `<img src="${assetUrl('/hud/blessing_tempo_surge.webp')}" width="32" height="32" alt="Pointer" style="width:32px;height:32px;object-fit:contain;transform:rotate(${rot}deg)" draggable="false" />`;
 }
 
 function badgePillHtml(text: string, variant: 'amber' | 'cyan' = 'amber'): string {
@@ -259,6 +257,7 @@ export class TutorialUi {
   private highlightedEl: HTMLElement | null = null;
   private plotAnchorPos = { x: 0, y: 0, visible: false };
   private chestAnchorPos = { x: 0, y: 0, visible: false };
+  private pitAnchorPos = { x: 0, y: 0, visible: false };
   private guardBound = false;
   private pendingAdvanceTimer: ReturnType<typeof setTimeout> | null = null;
   private pendingTransitionFrom: TutorialStep | null = null;
@@ -310,7 +309,16 @@ export class TutorialUi {
     this.render();
   }
 
+  private resolveFocusTarget(): TutorialFocusTarget {
+    if (this.step === 'mine-ore') return 'pit';
+    if (this.step === 'click-plot') return 'plot0';
+    if (this.step === 'click-chest') return 'chest';
+    if (this.step === 'click-sell-shop') return 'sell-shop';
+    return 'none';
+  }
+
   private syncBodyTutorialDataset(): void {
+    this.autoCloseHooks?.onSetFocusTarget?.(this.resolveFocusTarget());
     if (typeof document === 'undefined' || !document.body?.dataset) return;
     if (this.step === 'done') {
       delete document.body.dataset.tutorialActive;
@@ -389,7 +397,9 @@ export class TutorialUi {
       hintEl.setAttribute('data-nudge-hint', 'true');
       hintEl.textContent = DIALOG_COPY[this.step].cta
         ? 'Click Start or anywhere on the card!'
-        : 'Follow the glowing arrow!';
+        : this.step === 'mine-ore'
+          ? 'No click needed — wait for Onee to break the ore!'
+          : 'Follow the glowing arrow!';
     }
 
     if (this.nudgeTimer !== null) {
@@ -402,11 +412,15 @@ export class TutorialUi {
   }
 
   private findVisibleTarget(selector: string): HTMLElement | null {
-    const matches = document.querySelectorAll<HTMLElement>(selector);
-    for (const el of matches) {
-      if (typeof el.getBoundingClientRect !== 'function') return el;
-      const r = el.getBoundingClientRect();
-      if (r.width > 0 && r.height > 0) return el;
+    for (const part of selector.split(',')) {
+      const trimmed = part.trim();
+      if (!trimmed) continue;
+      const matches = document.querySelectorAll<HTMLElement>(trimmed);
+      for (const el of matches) {
+        if (typeof el.getBoundingClientRect !== 'function') return el;
+        const r = el.getBoundingClientRect();
+        if (r.width > 0 && r.height > 0) return el;
+      }
     }
     return null;
   }
@@ -438,7 +452,8 @@ export class TutorialUi {
     document.addEventListener('click', guard, true);
   }
 
-  public canInteractWith3DTarget(kind: 'chest' | 'plot' | 'shop-station', id?: number | string): boolean {
+  /** Checks whether a PixiJS 2D interactive target (`chest`, `plot`, `shop-station`) is allowed during the active tutorial step. */
+  public canInteractWithStageTarget(kind: 'chest' | 'plot' | 'shop-station', id?: number | string): boolean {
     if (this.step === 'done') return true;
     const allowed =
       (kind === 'chest' && this.step === 'click-chest') ||
@@ -450,9 +465,22 @@ export class TutorialUi {
     return allowed;
   }
 
+  /** Backward-compatible alias for `canInteractWithStageTarget`. */
+  public canInteractWith3DTarget(kind: 'chest' | 'plot' | 'shop-station', id?: number | string): boolean {
+    return this.canInteractWithStageTarget(kind, id);
+  }
+
   public nudgeBlockedAction(): void {
     if (this.step !== 'done') {
       this.triggerWrongClickNudge();
+    }
+  }
+
+  public updatePitAnchor(x: number, y: number, visible: boolean): void {
+    this.pitAnchorPos = { x, y, visible };
+    if (this.step !== 'mine-ore' || !this.arrowEl) return;
+    if (visible) {
+      this.positionArrow(x, y - 14, true);
     }
   }
 
@@ -717,8 +745,14 @@ export class TutorialUi {
     let pointerArrowHtml = '';
     if (copy.badge) {
       if (this.step === 'mine-ore') {
+        const pitStyle = this.pitAnchorPos.visible
+          ? `style="display:block;transform:translate(-50%,-100%);left:${Math.round(this.pitAnchorPos.x)}px;top:${Math.round(Math.max(88, this.pitAnchorPos.y - 14))}px;"`
+          : '';
+        const pitCls = this.pitAnchorPos.visible
+          ? 'fixed pointer-events-none z-20'
+          : 'fixed left-[65%] top-[44%] -translate-x-1/2 -translate-y-full pointer-events-none z-20';
         pointerArrowHtml = `
-          <div id="tutorialArrow" class="fixed left-1/2 top-[34%] -translate-x-1/2 -translate-y-full pointer-events-none z-20">
+          <div id="tutorialArrow" class="${pitCls}" ${pitStyle}>
             <div class="flex flex-col items-center gap-1 animate-bounce">
               ${badgePillHtml(copy.badge, 'cyan')}
               ${crystalPointerSvg('down', '#22d3ee')}
@@ -789,6 +823,7 @@ export class TutorialUi {
         this.advance();
       });
     } else if (copy.domSelector) {
+      this.syncDomArrow();
       window.requestAnimationFrame(() => this.syncDomArrow());
     }
   }

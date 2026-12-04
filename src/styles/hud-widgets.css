@@ -412,10 +412,7 @@
   .mam-tut-target-ring {
     outline: 3px solid #fde047 !important;
     outline-offset: 3px !important;
-    box-shadow:
-      0 0 0 6px rgba(250, 204, 21, 0.28),
-      0 0 26px rgba(56, 189, 248, 0.65) !important;
-    animation: mamTutRingPulse 1.15s ease-in-out infinite !important;
+    box-shadow: 0 0 18px rgba(56, 189, 248, 0.55) !important;
   }
 
   body[data-tutorial-active="true"] :is(
@@ -453,9 +450,16 @@
   body[data-tutorial-active="true"] .mam-tut-target-ring,
   body[data-tutorial-step="click-chest"] [data-action="open-chest"],
   body[data-tutorial-step="go-shop"] [data-action="shops-pill"],
+  body[data-tutorial-step="click-sell-shop"] [data-shop-station="sell"],
   body[data-tutorial-step="click-sell-shop"] [data-action="open-sell-shop"] {
     opacity: 1 !important;
     filter: none !important;
+  }
+
+  body[data-tutorial-step="click-sell-shop"] [data-shop-station]:not([data-shop-station="sell"]) {
+    opacity: 0.24;
+    filter: grayscale(0.35);
+    transition: opacity 0.2s ease, filter 0.2s ease;
   }
 
   .mam-tut-card[data-tutorial-nudge="true"] {
@@ -508,22 +512,6 @@
     to {
       opacity: 1;
       transform: translateY(0) scale(1);
-    }
-  }
-
-  @keyframes mamTutRingPulse {
-    0%,
-    100% {
-      outline-color: #fde047;
-      box-shadow:
-        0 0 0 5px rgba(250, 204, 21, 0.25),
-        0 0 22px rgba(250, 204, 21, 0.55);
-    }
-    50% {
-      outline-color: #38bdf8;
-      box-shadow:
-        0 0 0 9px rgba(56, 189, 248, 0.34),
-        0 0 32px rgba(56, 189, 248, 0.8);
     }
   }
 

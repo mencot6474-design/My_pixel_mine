@@ -18,6 +18,7 @@ export interface TowerFloorDef {
   floor: number;
   isBoss: boolean;
   isFinalBoss: boolean;
+  isEndless?: boolean;
   title: string;
   hp: number;
   durationSec: number;
@@ -339,16 +340,17 @@ export const TOWER_MILESTONES: readonly TowerMilestoneDef[] = [
   { floor: 80, gemBonus: 10000, diceBonus: 15, globalGemPct: 2.1, title: 'Spire Conqueror' },
 ];
 
-export function clampTowerFloor(floor: number): number {
-  return Math.max(1, Math.min(TOWER_MAX_FLOOR, Math.floor(floor)));
+export function clampTowerFloor(floor: number, allowEndless = false): number {
+  const f = Math.max(1, Math.floor(floor));
+  return allowEndless ? f : Math.min(TOWER_MAX_FLOOR, f);
 }
 
-export function getTowerWorldTier(floor: number): {
+export function getTowerWorldTier(floor: number, allowEndless = false): {
   worldIndex: number;
   world: WorldDef;
   floorInWorld: number;
 } {
-  const f = clampTowerFloor(floor);
+  const f = clampTowerFloor(floor, allowEndless);
   const worldIndex = Math.min(WORLDS.length - 1, Math.floor((f - 1) / 10));
   return {
     worldIndex,
@@ -359,10 +361,14 @@ export function getTowerWorldTier(floor: number): {
 
 /**
  * Scales Tower floor HP smoothly across Worlds 1..8 (10 floors per World)
- * so Floors 1-10 match Underground progression up to Floor 71-80 matching Chrono Nexus.
+ * and continues exponentially past Floor 80 in Endless Mode.
  */
-export function getTowerWorldScale(floor: number): number {
-  const { worldIndex, floorInWorld } = getTowerWorldTier(floor);
+export function getTowerWorldScale(floor: number, allowEndless = false): number {
+  const clamped = clampTowerFloor(floor, allowEndless);
+  if (allowEndless && clamped > TOWER_MAX_FLOOR) {
+    return getTowerWorldScale(TOWER_MAX_FLOOR, false) * Math.pow(1.22, clamped - TOWER_MAX_FLOOR);
+  }
+  const { worldIndex, floorInWorld } = getTowerWorldTier(clamped, false);
   const step = floorInWorld - 1;
   const prevMult = WORLDS[worldIndex].oreHpMult;
   const nextMult =
@@ -372,20 +378,24 @@ export function getTowerWorldScale(floor: number): number {
   return prevMult * Math.pow(nextMult / prevMult, step / 10);
 }
 
-export function getAnomalyForFloor(floor: number): TowerAnomalyDef {
-  const f = clampTowerFloor(floor);
-  if (f <= 2 || f % 2 === 1) return TOWER_ANOMALIES[0];
+export function getAnomalyForFloor(floor: number, allowEndless = false): TowerAnomalyDef {
+  const f = clampTowerFloor(floor, allowEndless);
+  if (f <= 2 || (!allowEndless && f % 2 === 1)) return TOWER_ANOMALIES[0];
   const rotating = TOWER_ANOMALIES.slice(1);
+  if (allowEndless && f > TOWER_MAX_FLOOR) {
+    return rotating[(f - TOWER_MAX_FLOOR - 1) % rotating.length];
+  }
   return rotating[(Math.floor(f / 2) - 1) % rotating.length];
 }
 
-export function getTowerFloorDef(floor: number): TowerFloorDef {
-  const f = clampTowerFloor(floor);
+export function getTowerFloorDef(floor: number, allowEndless = false): TowerFloorDef {
+  const f = clampTowerFloor(floor, allowEndless);
+  const isEndless = allowEndless && f > TOWER_MAX_FLOOR;
   const isBoss = f % TOWER_MILESTONE_STEP === 0;
-  const isFinalBoss = f === TOWER_MAX_FLOOR;
-  const anomaly = getAnomalyForFloor(f);
-  const tier = getTowerWorldTier(f);
-  const worldScale = getTowerWorldScale(f);
+  const isFinalBoss = !isEndless && f === TOWER_MAX_FLOOR;
+  const anomaly = getAnomalyForFloor(f, allowEndless);
+  const tier = getTowerWorldTier(f, allowEndless);
+  const worldScale = getTowerWorldScale(f, allowEndless);
   const rawBossHp = 520 * TOWER_HP_MULT * worldScale * (isBoss ? 1.35 : 1) * (isFinalBoss ? 1.25 : 1) * anomaly.hpMult;
   const hp = Math.max(150 * TOWER_HP_MULT, Math.round(rawBossHp));
   const baseDur = isFinalBoss ? 44 : isBoss ? 38 : 34;
@@ -395,16 +405,19 @@ export function getTowerFloorDef(floor: number): TowerFloorDef {
     Math.round((24 + f * 12) * (isBoss ? 1.85 : 1) * (isFinalBoss ? 1.5 : 1) * anomaly.gemMult * TOWER_GEM_DROP_MULT)
   );
   const diceDropChance = isFinalBoss ? 1.0 : isBoss ? Math.min(0.85, 0.25 + f * 0.008) : 0.12;
-  const title = isFinalBoss
-    ? `Final Floor ${f}`
-    : isBoss
-      ? `Milestone Floor ${f}`
-      : `Floor ${f}`;
+  const title = isEndless
+    ? `Endless Floor ${f}`
+    : isFinalBoss
+      ? `Final Floor ${f}`
+      : isBoss
+        ? `Milestone Floor ${f}`
+        : `Floor ${f}`;
 
   return {
     floor: f,
     isBoss,
     isFinalBoss,
+    isEndless,
     title,
     hp,
     durationSec,
@@ -417,12 +430,12 @@ export function getTowerFloorDef(floor: number): TowerFloorDef {
   };
 }
 
-export function getTowerWaveDef(floor: number, wave: number): TowerWaveDef {
-  const f = clampTowerFloor(floor);
+export function getTowerWaveDef(floor: number, wave: number, allowEndless = false): TowerWaveDef {
+  const f = clampTowerFloor(floor, allowEndless);
   const w = Math.max(1, Math.min(TOWER_WAVES_PER_FLOOR, Math.floor(wave)));
-  const floorDef = getTowerFloorDef(f);
+  const floorDef = getTowerFloorDef(f, allowEndless);
   const isBoss = w === TOWER_BOSS_WAVE;
-  const worldScale = getTowerWorldScale(f);
+  const worldScale = getTowerWorldScale(f, allowEndless);
   const waveScale = 1 + (w - 1) * 0.14;
   const rockBaseHp = Math.max(18 * TOWER_HP_MULT, Math.round(45 * TOWER_HP_MULT * worldScale * waveScale));
   const bossHp = floorDef.hp;
@@ -447,11 +460,12 @@ export function rollTowerWaveOres(
   floor: number,
   wave: number,
   anomaly: TowerAnomalyDef = getAnomalyForFloor(floor),
-  rng: () => number = Math.random
+  rng: () => number = Math.random,
+  allowEndless = false
 ): TowerWaveOreState[] {
-  const waveDef = getTowerWaveDef(floor, wave);
+  const waveDef = getTowerWaveDef(floor, wave, allowEndless);
   if (waveDef.isBoss) return [];
-  const tier = getTowerWorldTier(floor);
+  const tier = getTowerWorldTier(floor, allowEndless);
   const worldOres = ORES.filter((o) => o.worldId === tier.world.id);
   const orePool = worldOres.length > 0 ? worldOres : ORES;
   const ores: TowerWaveOreState[] = [];
@@ -509,6 +523,7 @@ export interface TowerRunState {
   wave: number;
   maxWaves: number;
   isBossWave: boolean;
+  isEndless?: boolean;
   waveOres: TowerWaveOreState[];
   hp: number;
   maxHp: number;

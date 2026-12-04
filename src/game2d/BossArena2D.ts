@@ -43,6 +43,8 @@ export class BossArena2D {
   private bossSprite: ChibiSprite2D | null = null;
   private battleActive = false;
   private surgeActive = false;
+  private focusActive = false;
+  private burstActive = false;
   private accentColor = '#ef4444';
 
   constructor(
@@ -118,6 +120,11 @@ export class BossArena2D {
     }
   }
 
+  public setTacticalState(focusActive: boolean, burstActive: boolean): void {
+    this.focusActive = focusActive;
+    this.burstActive = burstActive;
+  }
+
   public syncFighters(configs: readonly ArenaFighterConfig2D[]): void {
     this.squad.syncFighters(configs);
   }
@@ -143,8 +150,8 @@ export class BossArena2D {
       this.vfx.spawnTierAttack(this.bossPos.x, this.bossPos.y - 102, strike.rarity, {
         fromX: strike.x,
         fromY: strike.y,
-        isCrit: Boolean(res?.isCrit),
-        scaleMult: 1.15,
+        isCrit: Boolean(res?.isCrit) || this.burstActive,
+        scaleMult: 1.15 * (this.burstActive ? 1.24 : this.focusActive ? 1.12 : 1),
       });
       if (res && res.dmg > 0) {
         const s = this.hooks.worldToScreen(this.bossPos.x, this.bossPos.y - 110);

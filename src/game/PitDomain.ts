@@ -87,10 +87,43 @@ export function applyNodeDamagePure(
   return { broken: true, dmgDealt };
 }
 
+export interface PriorityOreCandidate {
+  id: number;
+  alive: boolean;
+  hp: number;
+  pitEventKind: PitEventKind | null;
+}
+
+/**
+ * Resolves the highest-priority alive Pit node for Focus Target:
+ * Weather Meteor (999) > player-selected preferred node > active Pit Event > highest-HP node.
+ */
+export function resolvePriorityOreNodeId(
+  nodes: readonly PriorityOreCandidate[],
+  meteorAlive: boolean,
+  preferredNodeId: number | null
+): number | null {
+  if (meteorAlive) return 999;
+  if (preferredNodeId !== null) {
+    const preferred = nodes.find((n) => n.id === preferredNodeId && n.alive && n.hp > 0);
+    if (preferred) return preferred.id;
+  }
+  const eventNode = nodes.find((n) => n.alive && n.hp > 0 && n.pitEventKind !== null);
+  if (eventNode) return eventNode.id;
+
+  let best: PriorityOreCandidate | null = null;
+  for (const n of nodes) {
+    if (!n.alive || n.hp <= 0) continue;
+    if (!best || n.hp > best.hp) best = n;
+  }
+  return best ? best.id : null;
+}
+
 export interface OreHitResult {
   broken: boolean;
   variantKey: OreVariantKey;
   dmgDealt: number;
+  excessDmg?: number;
   isMeteor?: boolean;
   meteorWeatherId?: WeatherId;
   pitEventKind?: PitEventKind;

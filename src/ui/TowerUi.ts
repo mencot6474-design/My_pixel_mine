@@ -232,6 +232,7 @@ export class TowerUi {
               <div class="flex items-center gap-2 flex-wrap">
                 <span class="text-[11px] font-black uppercase tracking-wider text-[#0284c7]">Spire Campaign (W1–W8)</span>
                 ${spireConquered ? '<span class="mam-tower-pill bg-[#fde047] text-[#14111d]">🏆 80/80 TAMAT!</span>' : ''}
+                ${this.state.towerBestEndlessFloor > 0 ? `<span class="mam-tower-pill bg-[#e9d5ff] text-[#6b21a8]">∞ ENDLESS FL ${this.state.towerBestEndlessFloor}</span>` : ''}
               </div>
               <div class="text-[12px] font-bold text-[#475569]">Best Floor: <span class="text-[#14111d] font-black tabular-nums">${this.state.towerBestFloor}/${TOWER_MAX_FLOOR}</span></div>
             </div>
@@ -314,6 +315,20 @@ export class TowerUi {
               >
                 ${this.state.towerKeys > 0 ? `Enter Floor ${startFloor} (1 Key)` : 'Out of Tower Keys'}
               </button>
+
+              ${
+                spireConquered
+                  ? `<button
+                      class="h-11 px-4 rounded-xl border-[2.5px] border-[#14111d] ${
+                        this.state.towerKeys > 0
+                          ? 'bg-[linear-gradient(135deg,#c4b5fd,#f0abfc)] hover:brightness-105 text-[#14111d] cursor-pointer hover:scale-[0.97] active:scale-95'
+                          : 'bg-[#e2e8f0] text-[#64748b] cursor-not-allowed'
+                      } text-[13px] font-black transition-transform duration-150"
+                      data-action="tower-start-endless"
+                      ${this.state.towerKeys <= 0 ? 'disabled' : ''}
+                    >∞ Endless Spire (81+)</button>`
+                  : ''
+              }
 
               <button
                 class="h-11 px-4 rounded-xl border-[2.5px] border-[#14111d] ${
@@ -540,6 +555,17 @@ export class TowerUi {
       if (!this.state.startTowerRun(1)) {
         audio.playSfx('ui-error');
         this.pushToast('Out of Tower Keys!');
+        return;
+      }
+      audio.playSfx('teleport');
+      this.onOpenModal('none');
+      this.onEnterTowerArena();
+    });
+
+    root.querySelector('[data-action="tower-start-endless"]')?.addEventListener('click', () => {
+      if (!this.state.startTowerEndlessRun()) {
+        audio.playSfx('ui-error');
+        this.pushToast('Clear Floor 80 first & need 1 Tower Key!');
         return;
       }
       audio.playSfx('teleport');

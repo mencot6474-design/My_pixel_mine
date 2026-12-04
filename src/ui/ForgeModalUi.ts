@@ -12,7 +12,6 @@ import { fmtInt, fmtMoney } from '../game/NumberFormat';
 import {
   formatRelicEffects,
   getRelicById,
-  MAX_EQUIPPED_RELICS,
   RelicCategory,
   RELICS,
 } from '../game/RelicData';
@@ -63,7 +62,8 @@ export class ForgeModalUi {
 
   public renderForgeModal(): string {
     const equippedIds = this.state.equippedRelics;
-    const slotsHtml = Array.from({ length: MAX_EQUIPPED_RELICS }, (_, idx) => {
+    const maxEquipped = this.state.getMaxEquippedRelics();
+    const slotsHtml = Array.from({ length: maxEquipped }, (_, idx) => {
       const relicId = equippedIds[idx];
       const def = relicId ? getRelicById(relicId) : undefined;
       if (!def) {
@@ -157,12 +157,12 @@ export class ForgeModalUi {
       boxClass: `w-[940px] ${TW_SHOP_MODAL_RESP}`,
       headerExtraHtml: `
         <div class="flex items-center justify-between gap-2 w-full flex-wrap">
-          <span class="text-[11px] font-black text-[#b45309]">Equipped Relics (${equippedIds.length}/${MAX_EQUIPPED_RELICS}) · Crafted (${this.state.craftedRelics.size}/${RELICS.length})</span>
+          <span class="text-[11px] font-black text-[#b45309]">Equipped Relics (${equippedIds.length}/${maxEquipped}) · Crafted (${this.state.craftedRelics.size}/${RELICS.length})</span>
           <span class="text-[11px] font-bold text-[#5b526e]">Uses ores from Bag &amp; Chest</span>
         </div>
       `,
       bodyHtml: `
-        <div class="grid grid-cols-3 @max-[720px]:grid-cols-1 gap-2 w-full">
+        <div class="grid ${maxEquipped >= 4 ? 'grid-cols-4' : 'grid-cols-3'} @max-[720px]:grid-cols-1 gap-2 w-full">
           ${slotsHtml}
         </div>
         ${tabsHtml}
@@ -265,7 +265,8 @@ export class ForgeModalUi {
         </button>
       `;
     } else {
-      const slotsFull = this.state.equippedRelics.length >= MAX_EQUIPPED_RELICS;
+      const maxEquipped = this.state.getMaxEquippedRelics();
+      const slotsFull = this.state.equippedRelics.length >= maxEquipped;
       actionBtn = `
         <button
           class="mam-sheen-hover relative overflow-hidden w-full h-[38px] rounded-xl border-2 text-[13px] font-black transition-[transform,filter] duration-150 ease-out ${
@@ -277,7 +278,7 @@ export class ForgeModalUi {
           data-id="${relic.id}"
           ${slotsFull ? 'disabled' : ''}
         >
-          ${slotsFull ? `Slots Full (${MAX_EQUIPPED_RELICS}/${MAX_EQUIPPED_RELICS})` : 'Equip Relic'}
+          ${slotsFull ? `Slots Full (${maxEquipped}/${maxEquipped})` : 'Equip Relic'}
         </button>
       `;
     }

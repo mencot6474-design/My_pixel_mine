@@ -8,8 +8,11 @@ import type { ApplyTeamPresetResult, TeamPresetSlots } from './TeamPresetsDomain
 import { DEFAULT_PICKAXE_STOCK, ENCHANT_DICE_GEM_COST, EnchantDef, getEffectiveChibiBaseDps, ItemRarity, MAX_ENCHANT_STACK, PICKAXE_RESTOCK_MS, rollEnchantDef, WorldId, WorldResonanceStatus } from './GameData';
 import * as Multipliers from './GameMultipliersDomain';
 import { getResearchTreeMaxPoints, ResearchEffectType, ResearchTreeId } from './ResearchData';
-import { RelicEffectStat } from './RelicData';
+import { RelicEffectStat, MAX_EQUIPPED_RELICS } from './RelicData';
 import * as ResearchRelics from './ResearchRelicsDomain';
+import * as AscensionDom from './AscensionDomain';
+import type { AscensionUpgradeId, CommanderAuraBonuses } from './AscensionDomain';
+import { evaluateSquadSynergy, type SquadSynergySummary } from './SquadSynergyDomain';
 import { FusionRecipeDef } from './FusionData';
 import * as FusionDom from './FusionDomain';
 import type { FusionDomainContext, FusionPassiveBonuses } from './FusionDomain';
@@ -28,6 +31,13 @@ import * as BountiesDom from './BountiesDomain';
 import type { BountyClaimResult, BountyEntry } from './BountiesDomain';
 import * as OverclockDom from './OverclockDomain';
 import type { OverclockExtendResult, OverclockSnapshot, OverclockState, OverclockTier } from './OverclockDomain';
+import * as TacticalDom from './TacticalCommandDomain';
+import type {
+  TacticalCombatModifiers,
+  TacticalCommandSnapshot,
+  TacticalCommandState,
+} from './TacticalCommandDomain';
+import type { SceneMode } from './StageContract';
 import * as DailyLoginDom from './DailyLoginDomain';
 import type { DailyLoginSnapshot } from './DailyLoginDomain';
 import type { DailyLoginRewardDef } from './DailyLoginData';
@@ -63,8 +73,8 @@ export const getChibiUpgradeCostMult = PlotUnits.getChibiUpgradeCostMult;
 export type StateListener = (state: GameState) => void;
 
 export class GameState {
-  public cash = 250;
-  public gems = 120;
+  public cash = 10_000;
+  public gems = 1_000;
   public activeWorldId: WorldId = 'underground';
   public unlockedWorlds: WorldId[] = ['underground'];
   public researchLevels: ResearchLevelsMap = createEmptyResearchLevels();
@@ -104,6 +114,7 @@ export class GameState {
   public discovered = new Set<string>(['astral-recruit']);
   public activeBoosts: Record<string, number> = {};
   public towerBestFloor = 0;
+  public towerBestEndlessFloor = 0;
   public towerKeys = TOWER_MAX_KEYS;
   public towerLastKeyRegenAt = Date.now();
   public towerClaimedMilestones: number[] = [];
@@ -134,6 +145,7 @@ export class GameState {
   public careerStats: CareerStats = Achievements.createDefaultCareerStats();
   public claimedAchievements = new Set<string>();
   public readonly overclock: OverclockState = OverclockDom.createInitialOverclockState();
+  public readonly tacticalCommands: TacticalCommandState = TacticalDom.createInitialTacticalCommandState();
   public twinTrial: TwinTrialState = TwinTrialDom.createInitialTwinTrialState();
   public riftShards = 0;
   public riftPassExpiresAt = 0;
@@ -145,6 +157,11 @@ export class GameState {
   public riftBestTier = 0;
   public riftBattle: RiftBattleState | null = null;
   public riftLastSummary: RiftBattleSummary | null = null;
+  public ascensionCount = 0;
+  public ascensionCoins = 0;
+  public ascensionUnlocks = new Set<AscensionUpgradeId>();
+  public commanderChibiId: string | null = null;
+  public autoUpgradePlots = false;
   private loadedLastSavedAt = 0;
 
   private readonly listeners = new Set<StateListener>();
@@ -669,9 +686,17 @@ export class GameState {
     slotIndex: number,
     attackInterval = 0.85,
     isUltimate = false,
-    rng: () => number = Math.random
+    rng: () => number = Math.random,
+    nowMs = Date.now()
   ) {
-    return RiftDom.applyRiftSquadStrikeDomain(this, slotIndex, attackInterval, isUltimate, rng);
+    return RiftDom.applyRiftSquadStrikeDomain(
+      this,
+      slotIndex,
+      attackInterval,
+      isUltimate,
+      rng,
+      this.getTacticalCombatModifiers('rift', nowMs)
+    );
   }
 
   public stepRiftBattleTick(
@@ -801,12 +826,141 @@ export class GameState {
     return ResearchRelics.canCraftRelicDomain(this, relicId);
   }
 
+  public get commanderUnlocked(): boolean {
+    return this.ascensionUnlocks.has('commander_slot');
+  }
+
+  public hasAscensionUpgrade(id: AscensionUpgradeId): boolean {
+    return this.ascensionUnlocks.has(id);
+  }
+
+  public getMaxEquippedRelics(): number {
+    return this.hasAscensionUpgrade('relic_slot_4') ? MAX_EQUIPPED_RELICS + 1 : MAX_EQUIPPED_RELICS;
+  }
+
+  public getCommanderAura(): CommanderAuraBonuses {
+    return AscensionDom.getCommanderAuraBonuses(
+      this.commanderChibiId,
+      this.chibiStars,
+      this.commanderUnlocked
+    );
+  }
+
+  public getSquadSynergy(): SquadSynergySummary {
+    return evaluateSquadSynergy(
+      this.plotMiners,
+      this.commanderUnlocked ? this.commanderChibiId : null
+    );
+  }
+
+  public canPerformAscension(): boolean {
+    return AscensionDom.canPerformAscensionDomain(this);
+  }
+
+  public buyAscensionUpgrade(id: AscensionUpgradeId): boolean {
+    return AscensionDom.buyAscensionUpgradeDomain(this, id, () => this.emit());
+  }
+
+  public setCommanderChibi(chibiId: string | null): boolean {
+    return AscensionDom.setCommanderChibiDomain(this, chibiId, () => this.emit());
+  }
+
+  public toggleAutoUpgradePlots(): boolean {
+    if (!this.hasAscensionUpgrade('auto_upgrade_plot')) return false;
+    this.autoUpgradePlots = !this.autoUpgradePlots;
+    this.emit();
+    return this.autoUpgradePlots;
+  }
+
+  public performAscensionRebirth(): boolean {
+    const thisRef = this;
+    return AscensionDom.performAscensionRebirthDomain(
+      {
+        ascensionUnlocks: this.ascensionUnlocks,
+        craftedRelics: this.craftedRelics,
+        autoUpgradePlots: this.autoUpgradePlots,
+        get ascensionCount() { return thisRef.ascensionCount; },
+        set ascensionCount(v) { thisRef.ascensionCount = v; },
+        get ascensionCoins() { return thisRef.ascensionCoins; },
+        set ascensionCoins(v) { thisRef.ascensionCoins = v; },
+        get commanderChibiId() { return thisRef.commanderChibiId; },
+        set commanderChibiId(v) { thisRef.commanderChibiId = v; },
+        get unlockedWorlds() { return thisRef.unlockedWorlds; },
+        set unlockedWorlds(v) { thisRef.unlockedWorlds = v; },
+        get activeWorldId() { return thisRef.activeWorldId; },
+        set activeWorldId(v) { thisRef.activeWorldId = v; },
+        get cash() { return thisRef.cash; },
+        set cash(v) { thisRef.cash = v; },
+        get gems() { return thisRef.gems; },
+        set gems(v) { thisRef.gems = v; },
+        get researchLevels() { return thisRef.researchLevels; },
+        set researchLevels(v) { thisRef.researchLevels = v; },
+        get miners() { return thisRef.miners; },
+        set miners(v) { thisRef.miners = v; },
+        get chestMiners() { return thisRef.chestMiners; },
+        set chestMiners(v) { thisRef.chestMiners = v; },
+        get ores() { return thisRef.ores; },
+        set ores(v) { thisRef.ores = v; },
+        get chestOres() { return thisRef.chestOres; },
+        set chestOres(v) { thisRef.chestOres = v; },
+        get others() { return thisRef.others; },
+        set others(v) { thisRef.others = v; },
+        get hotbar() { return thisRef.hotbar; },
+        set hotbar(v) { thisRef.hotbar = v; },
+        get plotMiners() { return thisRef.plotMiners; },
+        set plotMiners(v) { thisRef.plotMiners = v; },
+        get plotUnits() { return thisRef.plotUnits; },
+        set plotUnits(v) { thisRef.plotUnits = v; },
+        get stashedUnits() { return thisRef.stashedUnits; },
+        set stashedUnits(v) { thisRef.stashedUnits = v; },
+        get chibiStars() { return thisRef.chibiStars; },
+        set chibiStars(v) { thisRef.chibiStars = v; },
+        get ownedPickaxes() { return thisRef.ownedPickaxes; },
+        set ownedPickaxes(v) { thisRef.ownedPickaxes = v; },
+        get ownedEnchants() { return thisRef.ownedEnchants; },
+        set ownedEnchants(v) { thisRef.ownedEnchants = v; },
+        get enchantDice() { return thisRef.enchantDice; },
+        set enchantDice(v) { thisRef.enchantDice = v; },
+        get equippedRelics() { return thisRef.equippedRelics; },
+        set equippedRelics(v) { thisRef.equippedRelics = v; },
+        get activeBoosts() { return thisRef.activeBoosts; },
+        set activeBoosts(v) { thisRef.activeBoosts = v; },
+        get bounties() { return thisRef.bounties; },
+        set bounties(v) { thisRef.bounties = v; },
+        get teamPresets() { return thisRef.teamPresets; },
+        set teamPresets(v) { thisRef.teamPresets = v; },
+        get selectedHotbarSlot() { return thisRef.selectedHotbarSlot; },
+        set selectedHotbarSlot(v) { thisRef.selectedHotbarSlot = v; },
+        createPlotUnit: (chibiId) => PlotUnits.createFreshPlotUnit(chibiId),
+      },
+      () => this.emit()
+    );
+  }
+
+  public tryAutoUpgradePlots(): number {
+    if (!this.hasAscensionUpgrade('auto_upgrade_plot') || !this.autoUpgradePlots) return 0;
+    let upgraded = 0;
+    for (let pass = 0; pass < 3; pass++) {
+      let anyPass = false;
+      for (let i = 0; i < STAGE_PEDESTAL_COUNT; i++) {
+        const st = this.getPlotUnitStats(i);
+        if (!st) continue;
+        if (this.cash >= st.dmgCost && this.upgradePlotDamage(i)) {
+          upgraded++;
+          anyPass = true;
+        }
+      }
+      if (!anyPass) break;
+    }
+    return upgraded;
+  }
+
   public craftRelic(relicId: string): boolean {
-    return ResearchRelics.craftRelicDomain(this, relicId, () => this.emit());
+    return ResearchRelics.craftRelicDomain(this, relicId, () => this.emit(), this.getMaxEquippedRelics());
   }
 
   public toggleEquipRelic(relicId: string): 'equipped' | 'unequipped' | 'full' | 'not-crafted' {
-    return ResearchRelics.toggleEquipRelicDomain(this, relicId, () => this.emit());
+    return ResearchRelics.toggleEquipRelicDomain(this, relicId, () => this.emit(), this.getMaxEquippedRelics());
   }
 
   public getRelicBonus(stat: RelicEffectStat): number {
@@ -825,7 +979,13 @@ export class GameState {
   public rollEnchant(rng: () => number = Math.random): EnchantDef | null {
     if (this.enchantDice <= 0) return null;
     this.enchantDice -= 1;
-    const rolled = rollEnchantDef(rng);
+    let rolled = rollEnchantDef(rng);
+    if (this.hasAscensionUpgrade('enchant_lock')) {
+      const bonusRoll = rollEnchantDef(rng);
+      if (bonusRoll.chancePct < rolled.chancePct) {
+        rolled = bonusRoll;
+      }
+    }
     this.ownedEnchants[rolled.id] = Math.min(MAX_ENCHANT_STACK, (this.ownedEnchants[rolled.id] || 0) + 1);
     BountiesDom.recordBountyProgressDomain(this, 'roll_enchant_or_mut', 1);
     this.emit();
@@ -856,6 +1016,10 @@ export class GameState {
     return TowerRun.startTowerRunDomain(this, startFloor, now, rng, this.saveHooks);
   }
 
+  public startTowerEndlessRun(now = Date.now(), rng: () => number = Math.random): boolean {
+    return TowerRun.startTowerEndlessRunDomain(this, now, rng, this.saveHooks);
+  }
+
   public stepTowerTick(dtSec: number, rng: () => number = Math.random) {
     return TowerRun.stepTowerTickDomain(this, dtSec, rng, () => this.emit());
   }
@@ -863,9 +1027,17 @@ export class GameState {
   public applyTowerTargetDamage(
     targetOreIndex: number | null,
     rawDmg: number,
-    rng: () => number = Math.random
+    rng: () => number = Math.random,
+    nowMs = Date.now()
   ) {
-    const res = TowerRun.applyTowerTargetDamageDomain(this, targetOreIndex, rawDmg, rng, () => this.emit());
+    const res = TowerRun.applyTowerTargetDamageDomain(
+      this,
+      targetOreIndex,
+      rawDmg,
+      rng,
+      () => this.emit(),
+      this.getTacticalCombatModifiers('tower', nowMs)
+    );
     if (res.waveCleared) {
       BountiesDom.recordBountyProgressDomain(this, 'clear_tower_wave', 1);
     }
@@ -876,12 +1048,14 @@ export class GameState {
     slotIndex: number,
     targetOreIndex: number | null,
     attackIntervalSec = 0.85,
-    rng: () => number = Math.random
+    rng: () => number = Math.random,
+    nowMs = Date.now()
   ) {
     return this.applyTowerTargetDamage(
       targetOreIndex,
       this.getTowerSlotStrikeDamage(slotIndex, attackIntervalSec),
-      rng
+      rng,
+      nowMs
     );
   }
 
@@ -921,7 +1095,20 @@ export class GameState {
   public grantFreeOmegaKey(): boolean { return OmegaDom.grantFreeOmegaKeyDomain(this, this.saveHooks); }
   public startOmegaBoss(bossId: OmegaBossId, now = Date.now()): boolean { return OmegaDom.startOmegaBossDomain(this, bossId, now, this.saveHooks); }
   public stepOmegaBossTick(dtSec: number) { return OmegaDom.stepOmegaBossTickDomain(this, dtSec, () => this.emit()); }
-  public applyOmegaSquadStrike(slotIndex: number, attackIntervalSec = 0.85, rng: () => number = Math.random): OmegaStrikeResult { return OmegaDom.applyOmegaSquadStrikeDomain(this, slotIndex, attackIntervalSec, rng); }
+  public applyOmegaSquadStrike(
+    slotIndex: number,
+    attackIntervalSec = 0.85,
+    rng: () => number = Math.random,
+    nowMs = Date.now()
+  ): OmegaStrikeResult {
+    return OmegaDom.applyOmegaSquadStrikeDomain(
+      this,
+      slotIndex,
+      attackIntervalSec,
+      rng,
+      this.getTacticalCombatModifiers('omega', nowMs)
+    );
+  }
   public retreatOmegaBoss(): OmegaBattleSummary | null { return OmegaDom.retreatOmegaBossDomain(this, () => this.emit()); }
   public clearOmegaSummary(): void { this.omegaLastSummary = null; this.emit(); }
   public unlockOmegaChibi(bossId: OmegaBossId) { return OmegaDom.unlockOmegaChibiDomain(this, bossId, this.saveHooks); }
@@ -990,7 +1177,11 @@ export class GameState {
     if (this.riftBattle) return this.isOverclockActive(nowMs);
     const wasActive = this.isOverclockActive(nowMs);
     const rushMult = this.isReturnRushActive(nowMs) ? 1 + OfflineDom.RETURN_RUSH_FEVER_CHARGE_BONUS : 1;
-    const researchMult = 1 + this.getActiveResearchBonus('feverChargePct');
+    const researchMult =
+      1 +
+      this.getActiveResearchBonus('feverChargePct') +
+      this.getCommanderAura().feverChargePct +
+      this.getSquadSynergy().feverChargePct;
     const mult = rushMult * researchMult;
     const activated = OverclockDom.chargeOverclockDomain(this.overclock, amount * mult, nowMs);
     if (!wasActive && activated) {
@@ -1008,12 +1199,44 @@ export class GameState {
   }
 
   public stepOverclock(nowMs = Date.now()): boolean {
-    return OverclockDom.stepOverclockDomain(this.overclock, nowMs);
+    return OverclockDom.stepOverclockDomain(
+      this.overclock,
+      nowMs,
+      this.hasAscensionUpgrade('fever_floor')
+    );
   }
 
   public isOverclockActive(nowMs = Date.now()): boolean { return OverclockDom.isOverclockActiveDomain(this.overclock, nowMs); }
   public getOverclockTier(nowMs = Date.now()): 0 | OverclockTier { return OverclockDom.getOverclockSnapshotDomain(this.overclock, nowMs).tier; }
   public getOverclockSnapshot(nowMs = Date.now()): OverclockSnapshot { return OverclockDom.getOverclockSnapshotDomain(this.overclock, nowMs); }
+
+  public triggerFocusTarget(preferredNodeId: number | null = null, nowMs = Date.now()): boolean {
+    const ok = TacticalDom.triggerFocusTargetDomain(this.tacticalCommands, preferredNodeId, nowMs);
+    if (ok) this.emit();
+    return ok;
+  }
+
+  public triggerBurstSync(mode: SceneMode = 'mine', nowMs = Date.now()): boolean {
+    const ok = TacticalDom.triggerBurstSyncDomain(this.tacticalCommands, nowMs);
+    if (!ok) return false;
+    if (mode === 'mine') {
+      this.chargeOverclock(TacticalDom.BURST_SYNC_FEVER_CHARGE, nowMs);
+    }
+    this.emit();
+    return true;
+  }
+
+  public setFocusedOreNodeId(nodeId: number | null): void {
+    TacticalDom.setFocusedNodeDomain(this.tacticalCommands, nodeId);
+  }
+
+  public getTacticalCommandSnapshot(nowMs = Date.now()): TacticalCommandSnapshot {
+    return TacticalDom.getTacticalCommandSnapshotDomain(this.tacticalCommands, nowMs);
+  }
+
+  public getTacticalCombatModifiers(mode: SceneMode = 'mine', nowMs = Date.now()): TacticalCombatModifiers {
+    return TacticalDom.getTacticalCombatModifiers(this.tacticalCommands, mode, nowMs);
+  }
   public getAvailableFusionMinerCount(chibiId: string): number { return FusionDom.getAvailableFusionMinerCount(this.fusionCtx(), chibiId); }
   public getFusionOreCount(oreId: string): number { return FusionDom.getFusionOreCount(this.fusionCtx(), oreId); }
   public canFuseRecipe(recipeId: string): boolean { return FusionDom.canFuseRecipeDomain(this.fusionCtx(), recipeId); }
@@ -1126,7 +1349,7 @@ export class GameState {
       this.saveDirty = false;
       this.lastSavedAt = Date.now();
       saveToLocalStorage(this);
-    }, 600);
+    }, 5000);
   }
 
   private load(): void {

@@ -80,7 +80,8 @@ async function bootstrap(): Promise<void> {
         return;
       }
       if (pitEventKind === 'golden_vein') {
-        const drops = PIT_EVENT_DEFS.golden_vein.oreDropMult;
+        const focusBonusMult = gameState.getTacticalCombatModifiers('mine').pitEventPayoutMult;
+        const drops = Math.ceil(PIT_EVENT_DEFS.golden_vein.oreDropMult * focusBonusMult);
         for (let i = 0; i < drops; i++) {
           gameState.onOreBroken(variantKey);
         }
@@ -89,23 +90,26 @@ async function bootstrap(): Promise<void> {
         nextPitEventAt = Date.now() + rollNextPitEventCooldownSec() * 1000;
         audio.playOreBreak('geode');
         audio.playSfx('rare-fanfare', { volume: 0.5 });
+        const focusTag = focusBonusMult > 1 ? ' (+25% FOCUS!)' : '';
         const feverTag = ocExt.extended ? ` • ⚡ +${Math.round(ocExt.addedSec)}s FEVER!` : '';
-        hud?.pushToast(`★ GOLDEN VEIN shattered! ${drops}× Ore Drops${feverTag}`);
+        hud?.pushToast(`★ GOLDEN VEIN shattered! ${drops}× Ore Drops${focusTag}${feverTag}`);
         hud?.notifyTutorialOreBroken();
         return;
       }
       if (pitEventKind === 'crystal_surge') {
+        const focusBonusMult = gameState.getTacticalCombatModifiers('mine').pitEventPayoutMult;
         gameState.onOreBroken(variantKey);
         const ocExt = gameState.onPitEventBroken();
         const worldIdx = Math.max(0, WORLDS.findIndex((w) => w.id === gameState.activeWorldId));
-        const bonusGems = computePitEventBonusGems(worldIdx, 'crystal_surge');
+        const bonusGems = Math.round(computePitEventBonusGems(worldIdx, 'crystal_surge') * focusBonusMult);
         if (bonusGems > 0) gameState.grantAdGems(bonusGems);
         activePitEvent = null;
         nextPitEventAt = Date.now() + rollNextPitEventCooldownSec() * 1000;
         audio.playOreBreak('geode');
         audio.playSfx('rare-fanfare', { volume: 0.5 });
+        const focusTag = focusBonusMult > 1 ? ' (+25% FOCUS!)' : '';
         const feverTag = ocExt.extended ? ` • ⚡ +${Math.round(ocExt.addedSec)}s FEVER!` : '';
-        hud?.pushToast(`⚡ CRYSTAL SURGE shattered! +${bonusGems} Gems${feverTag}`);
+        hud?.pushToast(`⚡ CRYSTAL SURGE shattered! +${bonusGems} Gems${focusTag}${feverTag}`);
         hud?.notifyTutorialOreBroken();
         return;
       }
@@ -139,6 +143,21 @@ async function bootstrap(): Promise<void> {
       audio.playSfx('ui-open');
       hud?.openModal('rift');
     },
+    onOreNodeClick: (nodeId, pitEventKind) => {
+      if (hud?.isTutorialActive()) return;
+      gameState.setFocusedOreNodeId(nodeId);
+      if (pitEventKind && gameState.getTacticalCommandSnapshot().focus.ready) {
+        hud?.triggerTacticalCommand('focus_target');
+        return;
+      }
+      audio.playSfx('ui-click', { volume: 0.4 });
+      hud?.syncTacticalStateToScene();
+      hud?.pushToast(
+        pitEventKind
+          ? `🎯 Locked onto ${PIT_EVENT_DEFS[pitEventKind].title}!`
+          : `🎯 Priority ore slot #${nodeId + 1} selected`
+      );
+    },
     onPedestalClick: (slotIndex) => {
       if (hud && !hud.canTutorialInteract('plot', slotIndex)) return;
       const res = gameState.placeSelectedOnPlot(slotIndex);
@@ -161,6 +180,9 @@ async function bootstrap(): Promise<void> {
     },
     onChestAnchor: (anchor) => {
       hud?.updateChestAnchor(anchor);
+    },
+    onPitAnchor: (anchor) => {
+      hud?.updatePitAnchor(anchor);
     },
     onOreBars: (bars) => {
       hud?.updateOreBars(bars);
@@ -242,6 +264,10 @@ async function bootstrap(): Promise<void> {
     const nextWorldId = gameState.activeWorldId;
     const worldChanged = bootCompleted && nextWorldId !== loadedWorldId;
     loadedWorldId = nextWorldId;
+    scene.setAscensionPerks?.({
+      overkillSplash: gameState.hasAscensionUpgrade('overkill_splash'),
+      dualPitEvent: gameState.hasAscensionUpgrade('dual_pit_event'),
+    });
     scene.setWorldState(
       WORLD_PALETTES[nextWorldId],
       gameState.getOreHpScale(),
@@ -304,7 +330,6 @@ async function bootstrap(): Promise<void> {
       raycastPlotAt: (x, y) => scene.getPedestalAtClientPos(x, y),
       highlightPlot: (slot) => scene.setDragHoveredPedestal(slot),
       pulsePlot: (slot) => scene.pulsePedestal(slot),
-      syncPlotLabel: (slotIndex, info) => scene.syncPlotLabel(slotIndex, info),
     },
     (weatherId) => {
       scene.setWeather(weatherId);
@@ -362,7 +387,13 @@ async function bootstrap(): Promise<void> {
       triggerBossHit: (color, isCrit) => scene.triggerRiftBossHit(color, isCrit),
       triggerTierShockwave: (tier) => scene.triggerRiftTierShockwave(tier),
     },
-    {}
+    {},
+    (tactical) => {
+      scene.setTacticalState?.(tactical);
+    },
+    (target) => {
+      scene.setTutorialFocusTarget?.(target);
+    }
   );
   hud.setOnModalVisibilityChange((open) => scene.setModalBackdropThrottled(open));
 
@@ -489,11 +520,18 @@ async function bootstrap(): Promise<void> {
     const now = Date.now();
     syncRiftGateVisual(now);
     if (isAdPlaying() || hud?.isTutorialActive()) return;
+    gameState.tryAutoUpgradePlots();
     if (activePitEvent) {
       if (now >= activePitEvent.expiresAt) {
         scene.clearPitEvent();
         activePitEvent = null;
         nextPitEventAt = now + rollNextPitEventCooldownSec() * 1000;
+      } else if (gameState.hasAscensionUpgrade('dual_pit_event')) {
+        const secondKind: PitEventKind = activePitEvent.kind === 'golden_vein' ? 'crystal_surge' : 'golden_vein';
+        if (scene.spawnPitEvent(secondKind, true)) {
+          const def = PIT_EVENT_DEFS[secondKind];
+          hud?.pushToast(`${def.badgeText} DUAL EVENT! ${def.subtitle}`);
+        }
       }
       return;
     }

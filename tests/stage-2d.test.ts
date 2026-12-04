@@ -4,6 +4,7 @@ import { FUSION_RECIPES } from '../src/game/FusionData';
 import {
   applyNodeDamagePure,
   computeMeteorDynamicHp,
+  resolvePriorityOreNodeId,
 } from '../src/game/PitDomain';
 import {
   computePitEventBonusGems,
@@ -407,5 +408,128 @@ describe('PixiJS v8 2D Stage Foundation', () => {
       }
     }
     plaza.destroy();
+  });
+
+  it('resolves priority Pit target (Meteor > preferred alive > Pit Event > highest HP) and MineStage2D setTacticalState', () => {
+    const nodes = [
+      { id: 0, alive: true, hp: 100, pitEventKind: null },
+      { id: 1, alive: false, hp: 0, pitEventKind: null },
+      { id: 2, alive: true, hp: 300, pitEventKind: 'golden_vein' as const },
+      { id: 3, alive: true, hp: 600, pitEventKind: null },
+    ];
+    expect(resolvePriorityOreNodeId(nodes, true, 0)).toBe(999);
+    expect(resolvePriorityOreNodeId(nodes, false, 0)).toBe(0);
+    // Dead preferred falls back to Pit Event node before highest HP
+    expect(resolvePriorityOreNodeId(nodes, false, 1)).toBe(2);
+    // No preferred and no Pit Event falls back to highest HP
+    const plainNodes = nodes.map((n) => ({ ...n, pitEventKind: null }));
+    expect(resolvePriorityOreNodeId(plainNodes, false, null)).toBe(3);
+
+    const pit = new OrePit2D(DEFAULT_WORLD_PALETTE);
+    pit.setTacticalFocusState(true, 0);
+    const hit = pit.hitNearestOrRandomNode(50, { preferredNodeIndex: 4 });
+    expect(hit).not.toBeNull();
+    expect(pit.getActiveFocusNodeId()).toBe(0);
+    pit.destroy();
+
+    const stage = new MineStage2D(createFakeMountEl());
+    stage.setTacticalState({
+      focusActive: true,
+      burstActive: true,
+      focusedNodeId: 2,
+      focusMineDmgMult: 1.85,
+      burstCritChanceBonus: 0.25,
+      burstCritDmgBonus: 1.2,
+    });
+    stage.setAscensionPerks?.({ overkillSplash: true, dualPitEvent: true });
+    stage.destroy();
+  });
+
+  it('supports Dual Pit Event spawning on 2 distinct nodes and single-hop Overkill Splash in OrePit2D', () => {
+    const pit = new OrePit2D(DEFAULT_WORLD_PALETTE);
+    const n1 = pit.activatePitEvent('golden_vein', false);
+    const n2 = pit.activatePitEvent('crystal_surge', true);
+    expect(n1).not.toBeNull();
+    expect(n2).not.toBeNull();
+    expect(n1!.id).not.toBe(n2!.id);
+    const eventNodes = pit.getAliveNodes().filter((n) => Boolean(n.pitEventKind));
+    expect(eventNodes.length).toBe(2);
+
+    // Overkill splash deals excess damage once to a different alive node
+    const target = pit.getNodeById(0)!;
+    const hit = pit.applyHitToNode(target.id, target.hp + 5000);
+    expect(hit?.broken).toBe(true);
+    expect(hit?.excessDmg).toBe(5000);
+    pit.destroy();
+  });
+
+  it('uses pooled Sprites in WeatherFx2D and avoids redundant reticle Graphics.clear() in OrePit2D', () => {
+    const fx = new WeatherFx2D();
+    expect(fx.root.children.length).toBe(64);
+    fx.setWeather('light_rain');
+    fx.setQualityScale(1);
+    fx.update(0.016);
+    expect(fx.root.children.every((c) => c.visible)).toBe(true);
+    fx.setQualityScale(0);
+    fx.update(0.016);
+    expect(fx.root.children.every((c) => !c.visible)).toBe(true);
+    fx.destroy();
+
+    const pit = new OrePit2D(DEFAULT_WORLD_PALETTE);
+    const reticle = (pit as unknown as { focusReticleGfx: { clear: () => void; visible: boolean } }).focusReticleGfx;
+    const origClear = reticle.clear.bind(reticle);
+    let clearCalls = 0;
+    reticle.clear = () => {
+      clearCalls++;
+      return origClear();
+    };
+    pit.update(0.016, 1.0);
+    pit.update(0.016, 1.016);
+    pit.update(0.016, 1.032);
+    expect(clearCalls).toBe(0);
+    expect(reticle.visible).toBe(false);
+
+    pit.activatePitEvent('golden_vein');
+    pit.update(0.016, 1.05);
+    pit.update(0.016, 1.066);
+    expect(clearCalls).toBe(1);
+    expect(reticle.visible).toBe(true);
+    pit.destroy();
+  });
+
+  it('emits 2D pit anchors and focuses tutorial center ore without drawing pulsing canvas rings', () => {
+    const pitAnchors: { x: number; y: number; visible: boolean }[] = [];
+    const stage = new MineStage2D(createFakeMountEl(), {
+      onPitAnchor: (a) => pitAnchors.push(a),
+    });
+
+    stage.setTutorialPitZoom(true);
+    expect(pitAnchors.length).toBeGreaterThan(0);
+    const lastPit = pitAnchors[pitAnchors.length - 1];
+    expect(lastPit.visible).toBe(true);
+    expect(lastPit.x).toBeGreaterThan(640);
+
+    // Tutorial pit highlight must focus center ore (node 2) silently without drawing focusReticleGfx rings
+    const pit = (stage as unknown as { pit: OrePit2D }).pit;
+    pit.update(0.016, 1.0);
+    const reticle = (pit as unknown as { focusReticleGfx: { visible: boolean } }).focusReticleGfx;
+    expect(reticle.visible).toBe(false);
+
+    const node0Before = pit.getNodeById(0)!.hp;
+    const node2Before = pit.getNodeById(2)!.hp;
+    pit.hitNearestOrRandomNode(5, { preferredNodeIndex: 0 });
+    expect(pit.getNodeById(0)!.hp).toBe(node0Before);
+    expect(pit.getNodeById(2)!.hp).toBe(node2Before - 5);
+
+    stage.setTutorialFocusTarget('plot0');
+    stage.setTutorialChestZoom(true);
+
+    stage.setMode('shop');
+    stage.setTutorialSellShopZoom(true);
+    const sellAnchor = pitAnchors[pitAnchors.length - 1];
+    expect(sellAnchor.visible).toBe(false);
+
+    stage.setTutorialFocusTarget('none');
+    stage.destroy();
   });
 });

@@ -113,7 +113,22 @@ export function isOverclockActiveDomain(oc: OverclockState, nowMs: number = Date
  * Advances Overclock state (expires active buff cleanly or applies gentle idle decay).
  * Returns true if Overclock was active and just expired on this step.
  */
-export function stepOverclockDomain(oc: OverclockState, nowMs: number = Date.now()): boolean {
+export function stepOverclockDomain(
+  oc: OverclockState,
+  nowMs: number = Date.now(),
+  feverFloorActive = false
+): boolean {
+  if (feverFloorActive) {
+    if (oc.activeUntil <= nowMs) {
+      oc.activeUntil = nowMs + OVERCLOCK_DURATION_SEC * 1000;
+      oc.tier = oc.tier === 2 || oc.tier === 3 ? oc.tier : 1;
+      oc.maxDurationSec = OVERCLOCK_DURATION_SEC;
+      oc.lastStepAt = nowMs;
+    } else {
+      oc.lastStepAt = nowMs;
+    }
+    return false;
+  }
   if (oc.activeUntil > 0) {
     if (nowMs >= oc.activeUntil) {
       oc.activeUntil = 0;

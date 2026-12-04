@@ -9,14 +9,23 @@ import {
   ShopChibiBubbleAnchor,
   ShopStationAnchor,
   ShopStationId,
+  TacticalStageState,
   TowerOreBarScreen,
+  TutorialFocusTarget,
 } from '../game/StageContract';
+import {
+  BURST_SYNC_CRIT_CHANCE_BONUS,
+  BURST_SYNC_CRIT_DMG_BONUS,
+  FOCUS_MINE_DMG_MULT,
+  type TacticalCommandId,
+} from '../game/TacticalCommandDomain';
 import { getWorldById, getWorldIndex } from '../game/GameData';
 import { GameState } from '../game/GameState';
 import type { OverclockTier } from '../game/OverclockDomain';
 import { WeatherId } from '../game/WeatherData';
 import { TowerWaveOreState } from '../game/TowerData';
 import { AchievementsModalUi } from './AchievementsModalUi';
+import { AscensionModalUi, renderCommanderHudCardHtml, renderSynergyHudPillHtml } from './AscensionModalUi';
 import { AltarShopHudUi } from './AltarShopHudUi';
 import { BountiesModalUi } from './BountiesModalUi';
 import { ChestModalUi } from './ChestModalUi';
@@ -44,6 +53,7 @@ import {
   renderActiveModalHtml,
   updateHudCurrencyAndBadges,
 } from './HudActionRouter';
+import { renderTacticalCommandBarHtml, updateTacticalCommandBarDom } from './TacticalCommandHudUi';
 import {
   captureRootScrolls,
   ModalKind,
@@ -119,6 +129,7 @@ export class GameHud {
   private readonly bountiesUi: BountiesModalUi;
   private readonly achievementsUi: AchievementsModalUi;
   private readonly dailyLoginUi: DailyLoginModalUi;
+  private readonly ascensionUi: AscensionModalUi;
   private readonly towerBridge: HudTowerBridge;
   private readonly omegaBridge: HudOmegaBridge;
   private readonly omegaBossUi: OmegaBossModalUi;
@@ -156,7 +167,9 @@ export class GameHud {
     private readonly fusionOps?: HudFusionOps,
     omegaOps?: OmegaSceneOps,
     riftOps?: RiftSceneOps,
-    towerOps?: TowerSceneOps
+    towerOps?: TowerSceneOps,
+    private readonly onTacticalStateChange?: (state: TacticalStageState) => void,
+    private readonly onSetTutorialFocusTarget?: (target: TutorialFocusTarget) => void
   ) {
     const mods = createHudSubModules({
       root: this.root,
@@ -182,8 +195,10 @@ export class GameHud {
       onSetTutorialPitZoom: this.onSetTutorialPitZoom,
       onSetTutorialChestZoom: this.onSetTutorialChestZoom,
       onSetTutorialSellShopZoom: this.onSetTutorialSellShopZoom,
+      onSetTutorialFocusTarget: this.onSetTutorialFocusTarget,
       onToggleAutoMeteor: this.onToggleAutoMeteor,
       onTutorialComplete: this.onTutorialComplete,
+      onSyncPlots: this.onSyncPlots,
       fusionOps: this.fusionOps,
       omegaOps,
       riftOps,
@@ -208,6 +223,7 @@ export class GameHud {
     this.bountiesUi = mods.bountiesUi;
     this.achievementsUi = mods.achievementsUi;
     this.dailyLoginUi = mods.dailyLoginUi;
+    this.ascensionUi = mods.ascensionUi;
     this.towerBridge = mods.towerBridge;
     this.omegaBridge = mods.omegaBridge;
     this.omegaBossUi = mods.omegaBossUi;
@@ -237,6 +253,8 @@ export class GameHud {
       onSyncPlots: this.onSyncPlots,
       onWeatherChange: this.onWeatherChange,
       onOverclockChange: this.onOverclockChange,
+      onTriggerTacticalCommand: (cmd) => this.triggerTacticalCommand(cmd),
+      onTacticalSync: () => this.syncTacticalStateToScene(),
       updateCurrencyLiveValues: () => this.updateCurrencyLiveValues(),
       updateViewportScale: () => this.updateViewportScale(),
       syncFeverScreenFx: (active, burst, tier) =>
@@ -279,6 +297,10 @@ export class GameHud {
     this.tutorialUi.updateChestAnchor(anchor.x, anchor.y, anchor.visible);
   }
 
+  public updatePitAnchor(anchor: { x: number; y: number; visible: boolean }): void {
+    this.tutorialUi.updatePitAnchor(anchor.x, anchor.y, anchor.visible);
+  }
+
   public notifyTutorialOreBroken(): void {
     this.tutorialUi.notifyOreBroken();
   }
@@ -300,7 +322,7 @@ export class GameHud {
   }
 
   public canTutorialInteract(kind: 'chest' | 'plot' | 'shop-station', id?: number | string): boolean {
-    return this.tutorialUi.canInteractWith3DTarget(kind, id);
+    return this.tutorialUi.canInteractWithStageTarget(kind, id);
   }
 
   public openModal(kind: ModalKind): void {
@@ -414,7 +436,7 @@ export class GameHud {
   }
 
   public openShopStation(station: ShopStationId): void {
-    if (!this.tutorialUi.canInteractWith3DTarget('shop-station', station)) return;
+    if (!this.tutorialUi.canInteractWithStageTarget('shop-station', station)) return;
     if (station === 'altar') {
       this.activeModal = 'altar-hub';
       this.render();
@@ -519,6 +541,8 @@ export class GameHud {
       showGemsPlus: opts.showGemsPlus,
       showCash: opts.showCash,
       dpsAboveHtml: opts.showDpsAbove ? this.weatherDpsUi.renderInlineDpsMeter() : '',
+      synergyPillHtml: opts.showDpsAbove && this.sceneMode === 'mine' ? renderSynergyHudPillHtml(this.state) : '',
+      commanderCardHtml: opts.showDpsAbove && this.sceneMode === 'mine' ? renderCommanderHudCardHtml(this.state) : '',
       quickButtonsHtml: opts.quickButtonsHtml,
       audioBelowHtml: opts.showAudioBelow ? this.renderAudioToggleBtn(false) : '',
       inlineControlsHtml: opts.inlineControlsHtml,
@@ -592,6 +616,7 @@ export class GameHud {
         readyAchievements: this.state.getReadyAchievementCount(),
         dailyReady: this.state.canClaimDailyLogin(),
         riftOpen: this.state.getRiftWindowSnapshot().isOpen,
+        ascensionReady: this.state.canPerformAscension(),
       });
       const activeWorld = getWorldById(this.state.activeWorldId);
       const activeWorldNum = Math.max(1, getWorldIndex(this.state.activeWorldId) + 1);
@@ -606,6 +631,7 @@ export class GameHud {
         readyIndexCount: this.state.getReadyIndexRewardCount(),
         audioHtml: this.renderAudioToggleBtn(true, quickButtonsHtml),
         currencyRailHtml: this.renderCurrencyRail({ showGemsPlus: true, showCash: true, showDpsAbove: true }),
+        tacticalHtml: renderTacticalCommandBarHtml(this.state.getTacticalCommandSnapshot(), 'mine', true),
         hotbarHtml: this.hotbarUi.renderHotbarSection(),
         potionsHtml: this.weatherDpsUi.renderActivePotionsDock(),
         feverFxHtml: this.renderFeverScreenFx(),
@@ -662,6 +688,7 @@ export class GameHud {
       omegaBossUi: this.omegaBossUi,
       twinTrialUi: this.twinTrialUi,
       riftUi: this.riftUi,
+      ascensionUi: this.ascensionUi,
     });
   }
 
@@ -756,6 +783,7 @@ export class GameHud {
       root: this.root,
       state: this.state,
       getModalOpenedAtMs: () => this.modalOpenedAtMs,
+      onTriggerTacticalCommand: (cmd) => this.triggerTacticalCommand(cmd),
       getActiveModal: () => this.activeModal,
       openModal: (kind) => this.openModal(kind),
       toggleModal: (kind) => this.toggleModal(kind),
@@ -783,7 +811,48 @@ export class GameHud {
       twinTrialUi: this.twinTrialUi,
       riftUi: this.riftUi,
       riftArenaUi: this.riftArenaUi,
+      ascensionUi: this.ascensionUi,
     });
+  }
+
+  public syncTacticalStateToScene(): void {
+    const mods = this.state.getTacticalCombatModifiers(this.sceneMode);
+    this.onTacticalStateChange?.({
+      focusActive: mods.focusActive,
+      burstActive: mods.burstActive,
+      focusedNodeId: mods.focusedNodeId,
+      focusMineDmgMult: FOCUS_MINE_DMG_MULT,
+      burstCritChanceBonus: BURST_SYNC_CRIT_CHANCE_BONUS,
+      burstCritDmgBonus: BURST_SYNC_CRIT_DMG_BONUS,
+    });
+  }
+
+  public triggerTacticalCommand(cmd: TacticalCommandId): boolean {
+    if (cmd === 'focus_target') {
+      const ok = this.state.triggerFocusTarget();
+      if (!ok) {
+        audio.playSfx('ui-error', { volume: 0.35 });
+        return false;
+      }
+      audio.playSfx('ui-open', { volume: 0.55 });
+      this.pushToast('🎯 FOCUS TARGET! Squad focused on priority target!');
+    } else {
+      const ok = this.state.triggerBurstSync(this.sceneMode);
+      if (!ok) {
+        audio.playSfx('ui-error', { volume: 0.35 });
+        return false;
+      }
+      audio.playSfx('rare-fanfare', { volume: 0.55 });
+      this.pushToast(
+        this.sceneMode === 'mine'
+          ? '⚡ BURST SYNC! +120% Crit DMG & +30% Fever!'
+          : '⚡ BURST SYNC! +120% Crit DMG & +20% DMG!'
+      );
+      if (this.sceneMode === 'mine') this.syncOverclockHudLive();
+    }
+    updateTacticalCommandBarDom(this.root, this.state.getTacticalCommandSnapshot());
+    this.syncTacticalStateToScene();
+    return true;
   }
 
   private updateCurrencyLiveValues(): void {

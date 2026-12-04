@@ -2,11 +2,13 @@ import { audio } from '../audio/AudioManager';
 import { getChibiById } from '../game/ChibiCatalog';
 import type { OverclockTier } from '../game/OverclockDomain';
 import type { SceneMode } from '../game/StageContract';
+import type { TacticalCommandId } from '../game/TacticalCommandDomain';
 import type { GameState } from '../game/GameState';
 import { fmtInt, fmtMoney } from '../game/NumberFormat';
 import type { WeatherId } from '../game/WeatherData';
 import { rollHudCurrencyValue } from './LootVacuumFx';
 import type { AchievementsModalUi } from './AchievementsModalUi';
+import type { AscensionModalUi } from './AscensionModalUi';
 import type { BountiesModalUi } from './BountiesModalUi';
 import type { ChestModalUi } from './ChestModalUi';
 import type { DailyLoginModalUi } from './DailyLoginModalUi';
@@ -18,6 +20,7 @@ import {
   refreshPotionTimersInDom,
   shouldDismissModalBackdrop,
 } from './HudShared';
+import { bindTacticalCommandEvents, updateTacticalCommandBarDom } from './TacticalCommandHudUi';
 import type { AltarShopHudUi } from './AltarShopHudUi';
 import type { HotbarHudUi } from './HotbarHudUi';
 import type { IndexModalUi } from './IndexModalUi';
@@ -54,6 +57,7 @@ export interface HudModalRenderers {
   twinTrialUi?: TwinTrialModalUi;
   riftUi?: RiftModalUi;
   riftArenaUi?: RiftArenaHudUi;
+  ascensionUi?: AscensionModalUi;
 }
 
 export interface HudActionRouterContext {
@@ -68,6 +72,7 @@ export interface HudActionRouterContext {
   setSceneMode: (mode: SceneMode) => void;
   pushToast: (text: string) => void;
   render: () => void;
+  ascensionUi?: AscensionModalUi;
 }
 
 export interface HudSlowTickContext {
@@ -100,6 +105,7 @@ export interface HudFastTickContext {
   lastOverclockTier: 0 | OverclockTier;
   setLastOverclockTier: (tier: 0 | OverclockTier) => void;
   onOverclockChange?: (active: boolean, tier: 0 | OverclockTier) => void;
+  onTacticalSync?: () => void;
   syncFeverScreenFx: (
     active: boolean,
     triggerBurst: boolean,
@@ -154,6 +160,8 @@ export function renderActiveModalHtml(activeModal: ModalKind, ui: HudModalRender
       return ui.twinTrialUi ? ui.twinTrialUi.renderModal() : '';
     case 'rift':
       return ui.riftUi ? ui.riftUi.renderModal() : '';
+    case 'ascension':
+      return ui.ascensionUi ? ui.ascensionUi.renderModal() : '';
     default:
       return '';
   }
@@ -167,6 +175,18 @@ export function buildHudCoordinatorActions(ctx: HudActionRouterContext): Record<
     'open-achievements': () => ctx.toggleModal('achievements'),
     'open-daily-login': () => ctx.toggleModal('daily-login'),
     'open-rift': () => ctx.toggleModal('rift'),
+    'open-ascension': () => {
+      ctx.ascensionUi?.setTab('rebirth');
+      ctx.toggleModal('ascension');
+    },
+    'open-ascension-commander': () => {
+      ctx.ascensionUi?.setTab('commander');
+      ctx.openModal('ascension');
+    },
+    'open-ascension-synergy': () => {
+      ctx.ascensionUi?.setTab('synergy');
+      ctx.openModal('ascension');
+    },
     'open-twin-trial': () => {
       audio.playSfx('ui-open');
       ctx.toggleModal('twin-trial');
@@ -235,29 +255,52 @@ export function buildHudCoordinatorActions(ctx: HudActionRouterContext): Record<
   };
 }
 
+const badgeRefreshCache = new WeakMap<
+  HTMLElement,
+  { atMs: number; indexKey: string }
+>();
+
 export function updateHudCurrencyAndBadges(root: HTMLElement, state: GameState): void {
   const gemsEl = root.querySelector<HTMLElement>('[data-hud-gems="true"]');
   if (gemsEl) rollHudCurrencyValue(gemsEl, state.gems, 'gems');
   const cashEl = root.querySelector<HTMLElement>('[data-hud-cash="true"]');
   if (cashEl) rollHudCurrencyValue(cashEl, state.cash, 'cash');
-  const bountiesBadge = root.querySelector<HTMLElement>('[data-bounties-badge="true"]');
-  if (bountiesBadge) {
-    const ready = state.getReadyBountyCount();
-    bountiesBadge.textContent = String(ready);
-    bountiesBadge.classList.toggle('hidden', ready <= 0);
+
+  const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  const prev = badgeRefreshCache.get(root);
+  const indexKey = `${state.discovered.size}:${state.claimedIndexRewards.size}`;
+  const dueForSlowBadges = !prev || nowMs - prev.atMs >= 500;
+  const indexDirty = !prev || prev.indexKey !== indexKey;
+
+  if (!dueForSlowBadges && !indexDirty) return;
+
+  if (dueForSlowBadges) {
+    const bountiesBadge = root.querySelector<HTMLElement>('[data-bounties-badge="true"]');
+    if (bountiesBadge) {
+      const ready = state.getReadyBountyCount();
+      bountiesBadge.textContent = String(ready);
+      bountiesBadge.classList.toggle('hidden', ready <= 0);
+    }
+    const achBadge = root.querySelector<HTMLElement>('[data-achievements-badge="true"]');
+    if (achBadge) {
+      const readyAch = state.getReadyAchievementCount();
+      achBadge.textContent = String(readyAch);
+      achBadge.classList.toggle('hidden', readyAch <= 0);
+    }
   }
-  const indexBadge = root.querySelector<HTMLElement>('[data-index-badge="true"]');
-  if (indexBadge) {
-    const readyIndex = state.getReadyIndexRewardCount();
-    indexBadge.textContent = String(readyIndex);
-    indexBadge.classList.toggle('hidden', readyIndex <= 0);
+  if (indexDirty || dueForSlowBadges) {
+    const indexBadge = root.querySelector<HTMLElement>('[data-index-badge="true"]');
+    if (indexBadge) {
+      const readyIndex = state.getReadyIndexRewardCount();
+      indexBadge.textContent = String(readyIndex);
+      indexBadge.classList.toggle('hidden', readyIndex <= 0);
+    }
   }
-  const achBadge = root.querySelector<HTMLElement>('[data-achievements-badge="true"]');
-  if (achBadge) {
-    const readyAch = state.getReadyAchievementCount();
-    achBadge.textContent = String(readyAch);
-    achBadge.classList.toggle('hidden', readyAch <= 0);
-  }
+
+  badgeRefreshCache.set(root, {
+    atMs: dueForSlowBadges ? nowMs : (prev?.atMs ?? nowMs),
+    indexKey,
+  });
 }
 
 export function stepHudSlowTick(ctx: HudSlowTickContext): void {
@@ -367,6 +410,8 @@ export function stepHudFastTick(ctx: HudFastTickContext): void {
   if (ctx.sceneMode === 'mine') {
     ctx.weatherDpsUi.syncOverclockWidget(ctx.root);
   }
+  updateTacticalCommandBarDom(ctx.root, ctx.state.getTacticalCommandSnapshot());
+  ctx.onTacticalSync?.();
 
   if (ctx.sceneMode === 'omega') {
     if (ctx.state.omegaBattle) {
@@ -465,6 +510,7 @@ export function syncHudLiveSubView(ctx: HudLiveSubViewContext): void {
 
 export interface HudBindRootEventsContext extends HudActionRouterContext, HudModalRenderers {
   getModalOpenedAtMs: () => number;
+  onTriggerTacticalCommand?: (cmd: TacticalCommandId) => void;
   hotbarUi: HotbarHudUi;
   weatherDpsUi: WeatherDpsHudUi;
   altarShopUi: AltarShopHudUi;
@@ -529,4 +575,8 @@ export function bindHudRootEvents(ctx: HudBindRootEventsContext): void {
   ctx.twinTrialUi?.bindEvents(ctx.root);
   ctx.riftUi?.bindEvents(ctx.root);
   ctx.riftArenaUi?.bindEvents(ctx.root);
+  ctx.ascensionUi?.bindEvents(ctx.root);
+  if (ctx.onTriggerTacticalCommand) {
+    bindTacticalCommandEvents(ctx.root, ctx.onTriggerTacticalCommand);
+  }
 }

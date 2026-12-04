@@ -66,6 +66,8 @@ export class TowerArena2D {
   private bossShieldActive = false;
   private paused = false;
   private shieldAnimElapsed = 0;
+  private focusActive = false;
+  private burstActive = false;
   private readonly pendingOrePromises = new Map<number, Promise<void>>();
 
   constructor(
@@ -219,6 +221,11 @@ export class TowerArena2D {
     this.redrawBossShield();
   }
 
+  public setTacticalState(focusActive: boolean, burstActive: boolean): void {
+    this.focusActive = focusActive;
+    this.burstActive = burstActive;
+  }
+
   private redrawBossShield(): void {
     this.bossShieldGfx.clear();
     if (!this.isBossWave || !this.bossShieldActive) return;
@@ -292,8 +299,8 @@ export class TowerArena2D {
       this.vfx.spawnTierAttack(tx, ty, strike.rarity, {
         fromX: strike.x,
         fromY: strike.y,
-        isCrit: Boolean(res?.isCrit),
-        scaleMult: this.isBossWave ? 1.12 : 0.88,
+        isCrit: Boolean(res?.isCrit) || this.burstActive,
+        scaleMult: (this.isBossWave ? 1.12 : 0.88) * (this.burstActive ? 1.24 : this.focusActive ? 1.12 : 1),
       });
 
       if (res && res.dmg > 0) {

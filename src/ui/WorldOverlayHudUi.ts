@@ -16,7 +16,7 @@ import { GameState } from '../game/GameState';
 import { fmtShort } from '../game/NumberFormat';
 import { getWeatherById } from '../game/WeatherData';
 import { PIT_EVENT_DEFS } from '../game/PitEventsDomain';
-import { hudIconHtml, meteorIconHtml, omegaCrestIconHtml, pickaxeIconHtml, towerIconHtml } from './HudIcons';
+import { hudIconHtml, omegaCrestIconHtml, pickaxeIconHtml, towerIconHtml } from './HudIcons';
 import { ModalKind, renderRarityBadgeHtml, TW_SHOP_SIGN_BASE } from './HudShared';
 
 export interface PlotLabelPayload {
@@ -93,26 +93,45 @@ function renderTickSpans(count: number): string {
   return `<div class="mam-ore-ticks" style="grid-template-columns:repeat(${count},1fr)" aria-hidden="true">${'<span></span>'.repeat(count)}</div>`;
 }
 
+function renderOreTrackHtml(opts: {
+  extraTrackCls?: string;
+  dataAttrs?: string;
+  sizeCls: string;
+  fillBg: string;
+  tickCount: number;
+  textCls: string;
+  withStripes?: boolean;
+  fastTransition?: boolean;
+}): string {
+  const durationCls = opts.fastTransition ? 'duration-[60ms]' : 'duration-[80ms]';
+  const stripesHtml = opts.withStripes ? '<div class="mam-ore-fill-stripes"></div>' : '';
+  return `
+    <div class="mam-ore-track ${opts.extraTrackCls ?? ''} ${opts.sizeCls} rounded-full" ${opts.dataAttrs ?? ''}>
+      <div class="mam-ore-fill absolute inset-y-0 left-0 w-full origin-left will-change-transform transition-transform ${durationCls} ease-linear" style="background:${opts.fillBg}" data-ore-fill="true">${stripesHtml}</div>
+      <div class="mam-ore-gloss"></div>
+      ${renderTickSpans(opts.tickCount)}
+      <div class="relative z-[2] ${opts.textCls} font-black tabular-nums tracking-wide text-white leading-none mam-ore-hp-text" data-ore-text="true"></div>
+    </div>
+  `;
+}
+
 function buildSingleMineOreBarHtml(b: OreHpScreen): string {
   if (b.isMeteor) {
     const wDef = getWeatherById(b.meteorWeatherId ?? 'light_rain');
     return `
       <div class="absolute flex flex-col items-center gap-1 pointer-events-none select-none" data-ore-bar="${b.id}" style="--mam-ore-glow:${wDef.glowColor}88">
         <div class="mam-ore-plaque is-meteor">
-          <span class="w-5 h-5 rounded-lg border border-[#14111d] flex items-center justify-center shrink-0" style="background:linear-gradient(135deg,${wDef.glowColor},${wDef.accentColor})">
-            ${meteorIconHtml(wDef.id, 14, wDef.name)}
-          </span>
-          <span class="text-[10.5px] font-black uppercase tracking-[0.06em] leading-none text-[#fff8e7]">${wDef.name}</span>
-          <span class="mam-pill-xs rounded-md text-[8.5px] uppercase tracking-wider bg-[#fde047] text-[#14111d] border border-[#14111d]">Meteor</span>
+          <span class="text-[10.5px] font-black uppercase tracking-[0.07em] leading-none text-[#fff8e7]">${wDef.name}</span>
+          <span class="mam-pill-xs rounded-full text-[8.5px] uppercase tracking-wider bg-[#fde047] text-[#14111d] border border-[#14111d]">Meteor</span>
         </div>
-        <div class="mam-ore-track is-meteor w-[212px] @max-[720px]:w-[172px] h-[25px] rounded-xl">
-          <div class="absolute inset-y-0 left-0 w-full origin-left will-change-transform transition-transform duration-[80ms] ease-linear" style="background:linear-gradient(90deg,${wDef.glowColor},${wDef.accentColor})" data-ore-fill="true">
-            <div class="mam-ore-fill-stripes"></div>
-          </div>
-          <div class="mam-ore-gloss"></div>
-          ${renderTickSpans(8)}
-          <div class="relative z-[2] text-[11.5px] font-black tabular-nums tracking-wide text-white leading-none mam-outline-sm" data-ore-text="true"></div>
-        </div>
+        ${renderOreTrackHtml({
+          extraTrackCls: 'is-meteor',
+          sizeCls: 'w-[220px] @max-[720px]:w-[178px] h-[25px]',
+          fillBg: `linear-gradient(180deg,${wDef.glowColor} 0%,${wDef.accentColor} 100%)`,
+          tickCount: 6,
+          textCls: 'text-[11.5px]',
+          withStripes: true,
+        })}
       </div>
     `;
   }
@@ -120,26 +139,25 @@ function buildSingleMineOreBarHtml(b: OreHpScreen): string {
     const ev = PIT_EVENT_DEFS[b.pitEventKind];
     const isGoldVein = b.pitEventKind === 'golden_vein';
     const grad = isGoldVein
-      ? 'linear-gradient(90deg,#f59e0b 0%,#fde047 55%,#fbbf24 100%)'
-      : 'linear-gradient(90deg,#0284c7 0%,#22d3ee 55%,#a5f3fc 100%)';
+      ? 'linear-gradient(180deg,#fde047 0%,#f59e0b 60%,#b45309 100%)'
+      : 'linear-gradient(180deg,#67e8f9 0%,#0ea5e9 60%,#0369a1 100%)';
     const multTag = isGoldVein ? '5× DROPS' : '3× FEVER';
     const multBg = isGoldVein ? 'bg-[#fde047] text-[#14111d]' : 'bg-[#67e8f9] text-[#14111d]';
-    const iconChar = isGoldVein ? '★' : '⚡';
     return `
       <div class="absolute flex flex-col items-center gap-1 pointer-events-none select-none" data-ore-bar="${b.id}" style="--mam-ore-glow:${ev.colorHex}8c">
         <div class="mam-ore-plaque">
-          <span class="text-[10px] leading-none" style="color:${ev.colorHex}">${iconChar}</span>
-          <span class="text-[9.5px] font-black uppercase tracking-[0.06em] leading-none text-[#fff8e7]">${ev.title}</span>
-          <span class="mam-pill-xs rounded text-[8px] uppercase tracking-wider ${multBg} border border-[#14111d]">${multTag}</span>
+          <span class="text-[9.5px] font-black uppercase tracking-[0.07em] leading-none text-[#fff8e7]">${ev.title}</span>
+          <span class="mam-pill-xs rounded-full text-[8px] uppercase tracking-wider ${multBg} border border-[#14111d]">${multTag}</span>
+          ${b.focused ? '<span class="mam-pill-xs rounded-full text-[8px] uppercase tracking-wider bg-[#ff3b5c] text-white border border-[#14111d]">FOCUS</span>' : ''}
         </div>
-        <div class="mam-ore-track is-event w-[144px] @max-[720px]:w-[126px] h-[20px] rounded-lg">
-          <div class="absolute inset-y-0 left-0 w-full origin-left will-change-transform transition-transform duration-[80ms] ease-linear" style="background:${grad}" data-ore-fill="true">
-            <div class="mam-ore-fill-stripes"></div>
-          </div>
-          <div class="mam-ore-gloss"></div>
-          ${renderTickSpans(5)}
-          <div class="relative z-[2] text-[10.5px] font-black tabular-nums text-white leading-none mam-outline-sm" data-ore-text="true"></div>
-        </div>
+        ${renderOreTrackHtml({
+          extraTrackCls: 'is-event',
+          sizeCls: 'w-[152px] @max-[720px]:w-[132px] h-[21px]',
+          fillBg: grad,
+          tickCount: 5,
+          textCls: 'text-[10.5px]',
+          withStripes: true,
+        })}
       </div>
     `;
   }
@@ -155,21 +173,14 @@ function buildSingleMineOreBarHtml(b: OreHpScreen): string {
       : b.variantKey === 'geode'
         ? 'linear-gradient(180deg,#f9a8d4 0%,#d946ef 52%,#7e22ce 100%)'
         : 'linear-gradient(180deg,#7dd3fc 0%,#0ea5e9 55%,#0369a1 100%)';
-  const variantPip =
-    b.variantKey === 'vein'
-      ? '<span class="relative z-[2] w-1.5 h-1.5 rounded-full bg-[#fef08a] border border-[#14111d] mr-1 shrink-0" aria-hidden="true"></span>'
-      : b.variantKey === 'geode'
-        ? '<span class="relative z-[2] w-1.5 h-1.5 rotate-45 bg-[#fde047] border border-[#14111d] mr-1 shrink-0" aria-hidden="true"></span>'
-        : '';
-  return `
-    <div class="mam-ore-track ${variantCls} absolute w-[102px] h-[18px] rounded-lg" data-ore-bar="${b.id}" data-ore-variant="${b.variantKey}">
-      <div class="absolute inset-y-0 left-0 w-full origin-left will-change-transform transition-transform duration-[80ms] ease-linear" style="background:${fillBg}" data-ore-fill="true"></div>
-      <div class="mam-ore-gloss"></div>
-      ${renderTickSpans(4)}
-      ${variantPip}
-      <div class="relative z-[2] text-[10px] font-black tabular-nums text-white leading-none mam-outline-sm" data-ore-text="true"></div>
-    </div>
-  `;
+  return renderOreTrackHtml({
+    extraTrackCls: `${variantCls} ${b.focused ? 'ring-2 ring-[#ff3b5c]' : ''} !absolute`,
+    dataAttrs: `data-ore-bar="${b.id}" data-ore-variant="${b.variantKey}"`,
+    sizeCls: 'w-[112px] h-[20px]',
+    fillBg,
+    tickCount: 4,
+    textCls: 'text-[10.5px]',
+  }).trim();
 }
 
 /** Builds overlay HTML for Mine Pit rock and weather meteor HP bars. */
@@ -182,18 +193,17 @@ export function buildTowerOreBarsHtml(bars: TowerOreBarScreen[]): string {
   return bars
     .map(
       (b) => `
-          <div class="absolute flex flex-col items-center gap-1 pointer-events-none" data-tower-ore-bar="${b.index}">
-            <div class="mam-pill-xs rounded-md bg-[#fff8e7] border-[1.5px] border-[#14111d] text-[10.5px] text-[#14111d]">${b.name}</div>
-            <div class="w-[104px] h-[18px] rounded-md border-2 border-[#14111d] bg-[#1e293b] overflow-hidden relative flex items-center justify-center">
-              <div class="absolute inset-y-0 left-0 w-full origin-left will-change-transform transition-transform duration-[60ms] ease-linear" style="background:linear-gradient(180deg,${b.color},${b.color}cc)" data-ore-fill="true"></div>
-              <div class="absolute inset-x-0 top-0 h-[42%] bg-gradient-to-b from-white/30 to-transparent pointer-events-none z-[1]"></div>
-              <div class="absolute inset-0 flex justify-evenly pointer-events-none z-[1]">
-                <span class="w-px h-full bg-black/45"></span>
-                <span class="w-px h-full bg-black/45"></span>
-                <span class="w-px h-full bg-black/45"></span>
-              </div>
-              <div class="relative z-[2] text-[10px] font-black tabular-nums text-white leading-none mam-outline-sm" data-ore-text="true"></div>
+          <div class="absolute flex flex-col items-center gap-1 pointer-events-none select-none" data-tower-ore-bar="${b.index}" style="--mam-ore-glow:${b.color}66">
+            <div class="mam-ore-plaque">
+              <span class="text-[10px] font-black uppercase tracking-[0.06em] leading-none text-[#fff8e7]">${b.name}</span>
             </div>
+            ${renderOreTrackHtml({
+              sizeCls: 'w-[114px] h-[20px]',
+              fillBg: `linear-gradient(180deg,${b.color} 0%,${b.color}cc 100%)`,
+              tickCount: 4,
+              textCls: 'text-[10.5px]',
+              fastTransition: true,
+            })}
           </div>
         `
     )
@@ -420,6 +430,8 @@ export class WorldOverlayHudUi {
     { el: HTMLElement; key: string; x: number; y: number; opacity: number }
   >();
   private readonly dmgNodePool: HTMLElement[] = [];
+  private scratchEl: HTMLElement | null = null;
+  private isMobileTouchCache: boolean | null = null;
   private lastAutoDmgPopupAtMs = 0;
   private lastPlotLabelSyncAtMs = 0;
 
@@ -669,7 +681,7 @@ export class WorldOverlayHudUi {
       this.oreBarLayerEl.dataset.keys = key;
 
       const activeIds = new Set<number>();
-      const scratch = document.createElement('div');
+      const scratch = (this.scratchEl ??= document.createElement('div'));
       for (const b of bars) {
         activeIds.add(b.id);
         const barKey = `${b.variantKey}:${b.meteorWeatherId ?? ''}:${b.pitEventKind ?? ''}`;
@@ -765,9 +777,12 @@ export class WorldOverlayHudUi {
     const settings = this.settings.get();
     if (!settings.showDamagePopups) return;
     if (!this.dmgLayerEl || this.getUiContext().inspectedSlot !== null) return;
-    const isMobileTouch =
-      typeof window !== 'undefined' &&
-      Boolean(window.matchMedia?.('(pointer: coarse)').matches || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent));
+    if (this.isMobileTouchCache === null) {
+      this.isMobileTouchCache =
+        typeof window !== 'undefined' &&
+        Boolean(window.matchMedia?.('(pointer: coarse)').matches || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent));
+    }
+    const isMobileTouch = this.isMobileTouchCache;
     if (!isClick && !isPerfect) {
       const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
       const minIntervalMs = isMobileTouch

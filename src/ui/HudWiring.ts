@@ -3,10 +3,12 @@ import { FusionRecipeDef } from '../game/FusionData';
 import { GameState } from '../game/GameState';
 import { fmtInt } from '../game/NumberFormat';
 import type { OverclockTier } from '../game/OverclockDomain';
+import type { TacticalCommandId } from '../game/TacticalCommandDomain';
 import { TowerWaveOreState } from '../game/TowerData';
 import { WeatherId } from '../game/WeatherData';
-import type { SceneMode } from '../game/StageContract';
+import type { SceneMode, TutorialFocusTarget } from '../game/StageContract';
 import { AchievementsModalUi } from './AchievementsModalUi';
+import { AscensionModalUi } from './AscensionModalUi';
 import { AltarShopHudUi } from './AltarShopHudUi';
 import { BountiesModalUi } from './BountiesModalUi';
 import { ChestModalUi } from './ChestModalUi';
@@ -68,6 +70,7 @@ export interface HudSubModules {
   riftUi: RiftModalUi;
   riftArenaUi: RiftArenaHudUi;
   riftBridge: HudRiftBridge;
+  ascensionUi: AscensionModalUi;
 }
 
 export interface HudFusionOps {
@@ -113,8 +116,10 @@ export function createHudSubModules(opts: {
   onSetTutorialPitZoom?: (zoomed: boolean) => void;
   onSetTutorialChestZoom?: (zoomed: boolean) => void;
   onSetTutorialSellShopZoom?: (zoomed: boolean) => void;
+  onSetTutorialFocusTarget?: (target: TutorialFocusTarget) => void;
   onToggleAutoMeteor?: (enabled: boolean) => void;
   onTutorialComplete?: () => void;
+  onSyncPlots?: (ids: (string | null)[]) => void;
   fusionOps?: HudFusionOps;
   omegaOps?: OmegaSceneOps;
   riftOps?: RiftSceneOps;
@@ -226,6 +231,9 @@ export function createHudSubModules(opts: {
       onCloseModal: () => {
         if (opts.getActiveModal() !== 'none') opts.openModal('none');
       },
+      onSetFocusTarget: (target) => {
+        opts.onSetTutorialFocusTarget?.(target);
+      },
     }
   );
   if (!tutorialUi.isActive() && TutorialUi.isStoredDone()) {
@@ -241,6 +249,12 @@ export function createHudSubModules(opts: {
     render
   );
   const weatherDpsUi = new WeatherDpsHudUi(state, opts.openPlotInspector, opts.onToggleAutoMeteor);
+  const ascensionUi = new AscensionModalUi(
+    state,
+    pushToast,
+    opts.render,
+    () => opts.onSyncPlots?.(state.getEquippedPlotMinerIds())
+  );
   const hotbarUi = new HotbarHudUi(
     state,
     pushToast,
@@ -315,6 +329,7 @@ export function createHudSubModules(opts: {
     riftUi,
     riftArenaUi,
     riftBridge,
+    ascensionUi,
   };
 }
 
@@ -336,6 +351,8 @@ export function mountHudRuntimeListeners(opts: {
   onSyncPlots: (ids: (string | null)[]) => void;
   onWeatherChange?: (weatherId: WeatherId) => void;
   onOverclockChange?: (active: boolean, tier: 0 | OverclockTier) => void;
+  onTriggerTacticalCommand?: (cmd: TacticalCommandId) => void;
+  onTacticalSync?: () => void;
   updateCurrencyLiveValues: () => void;
   updateViewportScale: () => void;
   syncFeverScreenFx: (
@@ -469,6 +486,14 @@ export function mountHudRuntimeListeners(opts: {
       } else if (opts.getActiveModal() !== 'none') opts.openModal('none');
     } else if (e.key >= '1' && e.key <= '9' && inspectedSlot === null) {
       state.selectHotbarSlot(Number(e.key) - 1);
+    } else if (
+      (e.key === 'q' || e.key === 'Q' || e.key === 'e' || e.key === 'E') &&
+      inspectedSlot === null &&
+      opts.getActiveModal() === 'none' &&
+      (sceneMode === 'mine' || sceneMode === 'tower' || sceneMode === 'omega' || sceneMode === 'rift')
+    ) {
+      e.preventDefault();
+      opts.onTriggerTacticalCommand?.(e.key.toLowerCase() === 'q' ? 'focus_target' : 'burst_sync');
     }
   });
 
@@ -529,6 +554,7 @@ export function mountHudRuntimeListeners(opts: {
         lastOverclockTier = tier;
       },
       onOverclockChange: opts.onOverclockChange,
+      onTacticalSync: opts.onTacticalSync,
       syncFeverScreenFx: opts.syncFeverScreenFx,
       syncTowerSceneVisual: opts.syncTowerSceneVisual,
       omegaArenaUi: mods.omegaArenaUi,

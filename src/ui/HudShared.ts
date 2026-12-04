@@ -4,7 +4,7 @@ import { GameState } from '../game/GameState';
 import { fmtInt } from '../game/NumberFormat';
 import { ChibiDef } from '../game/ChibiCatalog';
 import type { PlotLabelInfo } from '../game/StageContract';
-import { enchantAuraIconHtml, hudIconHtml } from './HudIcons';
+import { enchantAuraIconHtml, hudIconHtml, meteorIconHtml, stickerIconHtml } from './HudIcons';
 
 export interface PlotDropOps {
   raycastPlotAt: (clientX: number, clientY: number) => number | null;
@@ -44,7 +44,8 @@ export type ModalKind =
   | 'altar-hub'
   | 'omega-boss'
   | 'twin-trial'
-  | 'rift';
+  | 'rift'
+  | 'ascension';
 
 export type ModalThemeId = Exclude<ModalKind, 'none'>;
 
@@ -86,13 +87,13 @@ export function renderRarityBadgeHtml(rarity: ItemRarity, extraCls = ''): string
     return `<span class="mam-rarity-badge mam-rarity-novel is-crest${extra}"><span class="mam-rarity-label sr-only">NOVEL</span><img class="mam-rarity-crest-img" src="${src}" alt="NOVEL" draggable="false" /></span>`;
   }
   if (rarity === 'fusion') {
-    return `<span class="mam-rarity-badge mam-rarity-fusion mam-fusion-badge${extra}"><span class="mam-rarity-glint"></span><span class="mam-rarity-emblem" style="background:linear-gradient(135deg,#38bdf8,#e879f9);color:#fff"><svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><path d="M12 1L14.8 9.2L23 12L14.8 14.8L12 23L9.2 14.8L1 12L9.2 9.2L12 1Z"/></svg></span><span class="mam-rarity-label">FUSION</span><span class="mam-rarity-spark s1">✦</span><span class="mam-rarity-spark s2">✧</span></span>`;
+    return `<span class="mam-rarity-badge mam-rarity-fusion mam-fusion-badge${extra}"><span class="mam-rarity-glint"></span><span class="mam-rarity-emblem" style="background:linear-gradient(135deg,#38bdf8,#e879f9);color:#fff">${stickerIconHtml('fusion_gate', 12, 'FUSION', '')}</span><span class="mam-rarity-label">FUSION</span><span class="mam-rarity-spark s1">✦</span><span class="mam-rarity-spark s2">✧</span></span>`;
   }
   if (rarity === 'limited') {
-    return `<span class="mam-rarity-badge mam-rarity-limited mam-limited-badge${extra}"><span class="mam-rarity-glint"></span><span class="mam-rarity-emblem" style="background:#fde047;color:#14111d"><svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><path d="M3 18h18v2H3v-2zm0-2l2-10 5 4 2-6 2 6 5-4 2 10H3z"/></svg></span><span class="mam-rarity-label">LIMITED</span><span class="mam-rarity-spark s1">★</span><span class="mam-rarity-spark s2">✦</span></span>`;
+    return `<span class="mam-rarity-badge mam-rarity-limited mam-limited-badge${extra}"><span class="mam-rarity-glint"></span><span class="mam-rarity-emblem" style="background:#fde047;color:#14111d">${stickerIconHtml('blessing_boss_slayer', 12, 'LIMITED', '')}</span><span class="mam-rarity-label">LIMITED</span><span class="mam-rarity-spark s1">★</span><span class="mam-rarity-spark s2">✦</span></span>`;
   }
   if (rarity === 'secret') {
-    return `<span class="mam-rarity-badge mam-rarity-secret${extra}"><span class="mam-rarity-glint"></span><span class="mam-rarity-emblem" style="background:#fde047;color:#14111d;border-color:#14111d"><svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.4 7.2H22l-6 4.6 2.3 7.2L12 16.6 5.7 21l2.3-7.2-6-4.6h7.6z"/></svg></span><span class="mam-rarity-label">SECRET</span><span class="mam-rarity-spark s1">✦</span><span class="mam-rarity-spark s2">✦</span></span>`;
+    return `<span class="mam-rarity-badge mam-rarity-secret${extra}"><span class="mam-rarity-glint"></span><span class="mam-rarity-emblem" style="background:#fde047;color:#14111d;border-color:#14111d">${stickerIconHtml('crit_star', 12, 'SECRET', '')}</span><span class="mam-rarity-label">SECRET</span><span class="mam-rarity-spark s1">✦</span><span class="mam-rarity-spark s2">✦</span></span>`;
   }
   const hasGlint = rarity === 'legendary' || rarity === 'rainbow' || rarity === 'mythic' || rarity === 'exotic';
   const glintHtml = hasGlint ? '<span class="mam-rarity-glint"></span>' : '';
@@ -416,10 +417,10 @@ export function restoreRootScrolls(root: HTMLElement, entries: SavedScrollEntry[
 
 export type ToastTone = 'overclock' | 'bounty' | 'meteor' | 'reward' | 'audio' | 'error' | 'info';
 
-const TOAST_SVG_BOLT = `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M13.8 2L4.2 13.4H11.2L10 22L19.8 10.4H12.8L13.8 2Z" fill="#fde047" stroke="#14111d" stroke-width="2" stroke-linejoin="round"/></svg>`;
-const TOAST_SVG_METEOR = `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M19 5L12.5 11.5M14.5 4.5L10.5 8.5M19.5 9.5L15.5 13.5" stroke="#14111d" stroke-width="2" stroke-linecap="round"/><circle cx="9" cy="15" r="5.2" fill="#a855f7" stroke="#14111d" stroke-width="2"/><circle cx="7.6" cy="13.6" r="1.4" fill="#fef08a"/></svg>`;
-const TOAST_SVG_ERROR = `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3.2L21.2 19.6H2.8L12 3.2Z" fill="#ff3b5c" stroke="#14111d" stroke-width="2" stroke-linejoin="round"/><path d="M12 9.4V14" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"/><circle cx="12" cy="16.9" r="1.3" fill="#ffffff"/></svg>`;
-const TOAST_SVG_AUDIO = `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4.5 9.5H8.2L14 4.8V19.2L8.2 14.5H4.5A1.5 1.5 0 0 1 3 13V11A1.5 1.5 0 0 1 4.5 9.5Z" fill="#38bdf8" stroke="#14111d" stroke-width="1.9" stroke-linejoin="round"/><path d="M16.8 8.8C18.4 10.5 18.4 13.5 16.8 15.2M19.4 6.5C22 9.5 22 14.5 19.4 17.5" stroke="#14111d" stroke-width="2" stroke-linecap="round"/></svg>`;
+const TOAST_SVG_BOLT = stickerIconHtml('burst_sync', 20, 'Overclock');
+const TOAST_SVG_METEOR = meteorIconHtml('celestial', 20, 'Meteor');
+const TOAST_SVG_ERROR = stickerIconHtml('blessing_overkill_splash', 20, 'Alert');
+const TOAST_SVG_AUDIO = stickerIconHtml('audio_on', 20, 'Audio');
 
 export function classifyToast(rawText: string): { tone: ToastTone; cleanText: string; iconHtml: string } {
   const cleanText = rawText.replace(/^[\s⚡☄️★✦🔥💎🪙🎉]+/u, '').trim();

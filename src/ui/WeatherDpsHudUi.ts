@@ -19,7 +19,7 @@ import {
 } from '../game/OverclockDomain';
 import { WeatherId, WEATHERS } from '../game/WeatherData';
 import { getChibiById } from '../game/ChibiCatalog';
-import { enchantDiceIconHtml, gemPotionIconHtml, hudIconHtml, meteorIconHtml, weatherIconHtml } from './HudIcons';
+import { enchantDiceIconHtml, gemPotionIconHtml, hudIconHtml, meteorIconHtml, stickerIconHtml, weatherIconHtml } from './HudIcons';
 import { formatCountdownTimer, chibiPortraitHtml, TW_ACTIVE_POT_PILL } from './HudShared';
 
 export interface ActivePotionsDockContent {
@@ -89,9 +89,7 @@ export function buildActivePotionsDockContent(
   };
 }
 
-const SYNERGY_STAR_SVG = `<svg viewBox="0 0 20 20" width="14" height="14" fill="none" aria-hidden="true">
-  <path d="M10 1.8L12.3 7.7L18.2 10L12.3 12.3L10 18.2L7.7 12.3L1.8 10L7.7 7.7L10 1.8Z" fill="#fde047" stroke="#14111d" stroke-width="1.7" stroke-linejoin="round"/>
-</svg>`;
+const SYNERGY_STAR_SVG = stickerIconHtml('blessing_astral_surge', 15, 'Synergy');
 
 export function buildWorldSynergyBadgesHtml(state: GameState): string {
   const resonances = state.getActiveWorldResonances();
@@ -337,15 +335,10 @@ export function buildWeatherWidgetInnerHtml(
     `;
 }
 
-const DPS_SWORD_SVG = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true">
-  <path d="M20 4L14.5 4.8L8.4 10.9L13.1 15.6L19.2 9.5L20 4Z" fill="#fef08a" stroke="#14111d" stroke-width="1.9" stroke-linejoin="round"/>
-  <path d="M7.2 10.2L13.8 16.8" stroke="#ff4d2e" stroke-width="2.6" stroke-linecap="round"/>
-  <path d="M9.6 14.4L5.2 18.8" stroke="#14111d" stroke-width="2.4" stroke-linecap="round"/>
-  <circle cx="4.8" cy="19.2" r="1.4" fill="#fde047" stroke="#14111d" stroke-width="1.2"/>
-</svg>`;
+const DPS_SWORD_SVG = stickerIconHtml('dps_sword', 17, 'Damage');
 
-const DPS_CHEVRON_UP = `<svg viewBox="0 0 16 16" width="13" height="13" fill="none" aria-hidden="true"><path d="M4 10L8 6L12 10" stroke="#14111d" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-const DPS_CHEVRON_DOWN = `<svg viewBox="0 0 16 16" width="13" height="13" fill="none" aria-hidden="true"><path d="M4 6L8 10L12 6" stroke="#0284c7" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const DPS_CHEVRON_UP = `<span class="text-[10px] font-black leading-none text-[#14111d]" aria-hidden="true">▲</span>`;
+const DPS_CHEVRON_DOWN = `<span class="text-[10px] font-black leading-none text-[#0284c7]" aria-hidden="true">▼</span>`;
 
 /** Builds inner HTML for the bottom-left DPS Meter pill and breakdown panel. */
 export function buildDpsMeterInnerHtml(state: GameState, dpsMeterOpen: boolean): string {
@@ -668,10 +661,10 @@ const OVERCLOCK_TITLE_CLASS =
 
 function getOverclockValueClass(active: boolean, tier: 0 | OverclockTier = active ? 1 : 0): string {
   if (!active) {
-    return 'mam-pill-xs bg-[#bae6fd] text-[#14111d] transition-all duration-300';
+    return 'mam-pill-xs min-w-[44px] font-mono text-center bg-[#bae6fd] text-[#14111d] transition-colors duration-300';
   }
   const bgCls = tier === 3 ? 'bg-[#0284c7]' : tier === 2 ? 'bg-[#e11d48]' : 'bg-[#ff4d2e]';
-  return `mam-pill-xs ${bgCls} text-white transition-all duration-300`;
+  return `mam-pill-xs min-w-[44px] font-mono text-center ${bgCls} text-white transition-colors duration-300`;
 }
 
 function getOverclockBadgesClass(active: boolean): string {

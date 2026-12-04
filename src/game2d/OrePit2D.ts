@@ -7,6 +7,7 @@ import {
   METEOR_HP_MULT,
   type OreHitResult,
   pickWorldOreForVariant,
+  resolvePriorityOreNodeId,
   resolveWorldIdFromPalette,
 } from '../game/PitDomain';
 import type { PitEventKind } from '../game/PitEventsDomain';
@@ -73,6 +74,7 @@ export class OrePit2D {
   public readonly root = new Container();
   private readonly pitShelfGfx = new Graphics();
   private readonly pitRingSigil = new Graphics();
+  private readonly focusReticleGfx = new Graphics();
   private readonly nodesLayer = new Container();
 
   private readonly nodes: OreNode2D[] = [];
@@ -83,10 +85,15 @@ export class OrePit2D {
   private hpScale = 1;
   private respawnSpeedMult = 1;
   private overclockTier: 0 | OverclockTier = 0;
+  private focusActive = false;
+  private focusedNodeId: number | null = null;
+  private tutorialHighlightActive = false;
+  private onNodeClick?: (nodeId: number, pitEventKind?: PitEventKind) => void;
   private pitCenterX = PIT_CENTER_X;
   private pitCenterY = PIT_CENTER_Y;
   private customBackdropActive = false;
   private lastSpawnedOreId: string | null = null;
+  private lastReticleKey = '';
   private readonly pendingNodeArtPromises = new Map<number, Promise<void>>();
 
   constructor(palette: MineWorldPalette) {
@@ -97,6 +104,9 @@ export class OrePit2D {
     this.pitRingSigil.scale.set(1, 0.52);
 
     this.nodesLayer.sortableChildren = true;
+    this.focusReticleGfx.zIndex = 9999;
+    this.focusReticleGfx.visible = false;
+    this.nodesLayer.addChild(this.focusReticleGfx);
     this.root.addChild(
       this.pitShelfGfx,
       this.pitRingSigil,
@@ -124,7 +134,8 @@ export class OrePit2D {
     sprite.anchor.set(0.5, 0.86);
 
     root.addChild(sprite);
-    root.eventMode = 'none';
+    root.eventMode = 'static';
+    root.cursor = 'pointer';
 
     const oreDef = pickWorldOreForVariant(this.activeWorldId, 'common');
     const variant = rollOreVariant(() => 0.2);
@@ -146,6 +157,10 @@ export class OrePit2D {
       artKey: '',
       artSize: PIT_ORE_BASE_SIZE,
     };
+    root.on('pointerdown', () => {
+      if (!node.alive) return;
+      this.onNodeClick?.(node.id, node.pitEventKind ?? undefined);
+    });
     return node;
   }
 
@@ -396,17 +411,42 @@ export class OrePit2D {
     return this.meteorNode.alive;
   }
 
-  public activatePitEvent(kind: PitEventKind): OreNode2D | null {
-    this.clearPitEvent();
+  public activatePitEvent(kind: PitEventKind, keepExisting = false): OreNode2D | null {
+    if (!keepExisting) {
+      this.clearPitEvent();
+    }
     if (this.meteorNode.alive) return null;
+    if (keepExisting && this.nodes.some((n) => n.alive && n.pitEventKind === kind)) {
+      return null;
+    }
     const centerNode = this.nodes[2] ?? this.nodes[0];
     if (!centerNode) return null;
-    const target = centerNode.alive ? centerNode : (this.nodes.find((n) => n.alive) ?? centerNode);
+    const candidatePool = keepExisting
+      ? this.nodes.filter((n) => !n.pitEventKind)
+      : this.nodes;
+    const target =
+      candidatePool.find((n) => n.id === centerNode.id && n.alive) ??
+      candidatePool.find((n) => n.alive) ??
+      candidatePool[0];
+    if (!target) return null;
     if (!target.alive) {
       this.spawnNode(target);
     }
     target.pitEventKind = kind;
     return target;
+  }
+
+  public setNodeClickHandler(handler: ((nodeId: number, pitEventKind?: PitEventKind) => void) | undefined): void {
+    this.onNodeClick = handler;
+  }
+
+  public setTacticalFocusState(focusActive: boolean, focusedNodeId: number | null): void {
+    this.focusActive = focusActive;
+    this.focusedNodeId = focusedNodeId;
+  }
+
+  public getActiveFocusNodeId(): number | null {
+    return resolvePriorityOreNodeId(this.nodes, this.meteorNode.alive, this.focusedNodeId);
   }
 
   public clearPitEvent(): void {
@@ -422,8 +462,27 @@ export class OrePit2D {
     if (!center) return;
     this.relayoutPositionsOnly();
     this.spawnNode(center, true);
-    center.maxHp = Math.max(50, Math.round(hp));
+    center.maxHp = Math.max(20, Math.round(hp));
     center.hp = center.maxHp;
+  }
+
+  /** Enables or clears the PixiJS 2D tutorial highlight ring around the pit center ore. */
+  public setTutorialHighlight(active: boolean): void {
+    this.tutorialHighlightActive = active;
+  }
+
+  /** Returns virtual 1280x720 coordinates above the active tutorial target ore in the pit. */
+  public getTutorialCenterWorldPos(): { x: number; y: number } {
+    const center =
+      (this.nodes[2]?.alive ? this.nodes[2] : null) ??
+      this.getAliveNodes()[0] ??
+      this.nodes[2] ??
+      this.nodes[0];
+    if (!center) {
+      return { x: this.pitCenterX, y: this.pitCenterY - 46 };
+    }
+    const yOff = Math.round(Math.max(58, center.artSize * 0.68));
+    return { x: center.x, y: center.y - yOff };
   }
 
   public getAliveNodes(): readonly OreNode2D[] {
@@ -480,6 +539,7 @@ export class OrePit2D {
         broken: true,
         variantKey: node.variant.key,
         dmgDealt: res.dmgDealt,
+        excessDmg: Math.max(0, finalDmg - res.dmgDealt),
         pitEventKind: eventKind,
         isPerfect,
         wx: node.x,
@@ -507,6 +567,19 @@ export class OrePit2D {
     if (this.meteorNode.alive) {
       return this.applyHitToNode(this.meteorNode.id, dmg, false, opts);
     }
+    if (this.tutorialHighlightActive) {
+      const tutorialTarget = this.nodes[2] ?? this.nodes[0];
+      if (tutorialTarget && tutorialTarget.alive) {
+        return this.applyHitToNode(tutorialTarget.id, dmg, false, opts);
+      }
+    }
+    if (this.focusActive) {
+      const targetId = this.getActiveFocusNodeId();
+      if (targetId !== null) {
+        const hit = this.applyHitToNode(targetId, dmg, false, opts);
+        if (hit) return hit;
+      }
+    }
     if (opts?.preferredNodeIndex !== undefined) {
       const pref = this.nodes[opts.preferredNodeIndex];
       if (pref && pref.alive) {
@@ -521,14 +594,66 @@ export class OrePit2D {
 
   public update(dtSec: number, elapsed: number): void {
     this.pitRingSigil.rotation = elapsed * 0.14;
-    if (this.meteorNode.alive) return;
-    for (const node of this.nodes) {
-      if (!node.alive) {
-        node.respawnTimer -= dtSec;
-        if (node.respawnTimer <= 0) {
-          this.spawnNode(node);
+    if (!this.meteorNode.alive) {
+      for (const node of this.nodes) {
+        if (!node.alive) {
+          node.respawnTimer -= dtSec;
+          if (node.respawnTimer <= 0) {
+            this.spawnNode(node);
+          }
         }
       }
+    }
+    this.redrawFocusAndEventReticles(elapsed);
+  }
+
+  private redrawFocusAndEventReticles(elapsed: number): void {
+    const targetId = this.focusActive ? this.getActiveFocusNodeId() : null;
+    const target = targetId !== null ? this.getNodeById(targetId) : null;
+
+    let key = '';
+    for (const node of this.nodes) {
+      if (node.alive && node.pitEventKind) {
+        key += `${node.id}:${node.pitEventKind}:${node.x},${node.y};`;
+      }
+    }
+    if (target) {
+      key += `F:${target.id}:${target.x},${target.y}`;
+    }
+
+    if (!key) {
+      if (this.lastReticleKey !== '') {
+        this.lastReticleKey = '';
+        this.focusReticleGfx.clear();
+        this.focusReticleGfx.visible = false;
+      }
+      return;
+    }
+
+    this.focusReticleGfx.visible = true;
+    this.focusReticleGfx.alpha = 0.8 + Math.sin(elapsed * 7) * 0.18;
+
+    if (key === this.lastReticleKey) {
+      return;
+    }
+    this.lastReticleKey = key;
+    this.focusReticleGfx.clear();
+
+    for (const node of this.nodes) {
+      if (!node.alive || !node.pitEventKind) continue;
+      const evCol = node.pitEventKind === 'golden_vein' ? 0xfbbf24 : 0x22d3ee;
+      const cy = node.y - Math.round(node.artSize * 0.34);
+      const r = Math.round(node.artSize * 0.54);
+      this.focusReticleGfx.circle(node.x, cy, r).stroke({ color: evCol, width: 2.6, alpha: 0.72 });
+    }
+    if (target) {
+      const cy = target.y - Math.round(target.artSize * 0.36);
+      const r = Math.round(target.artSize * 0.56);
+      this.focusReticleGfx
+        .circle(target.x, cy, r)
+        .stroke({ color: 0xff3b5c, width: 3.2, alpha: 0.92 })
+        .circle(target.x, cy, r + 6)
+        .stroke({ color: 0xfde047, width: 1.8, alpha: 0.75 });
     }
   }
 
@@ -547,6 +672,7 @@ export class OrePit2D {
         isMeteor: node.isMeteor || undefined,
         meteorWeatherId: node.meteorWeatherId ?? undefined,
         pitEventKind: node.pitEventKind ?? undefined,
+        focused: this.focusActive && this.getActiveFocusNodeId() === node.id,
       });
     }
     return bars;

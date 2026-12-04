@@ -1,4 +1,5 @@
 import { Container, Graphics, Rectangle, Sprite, type Texture } from 'pixi.js';
+import { ASCENSION_SPLASH_DMG_RATIO } from '../game/AscensionDomain';
 import type { AnomalyChibiId } from '../game/AnomalyData';
 import { assetUrl } from '../game/AssetUrl';
 import { type ChibiDef, getChibiById } from '../game/ChibiCatalog';
@@ -15,6 +16,8 @@ import type {
   PlotAnchorScreen,
   PlotLabelInfo,
   SceneMode,
+  TacticalStageState,
+  TutorialFocusTarget,
 } from '../game/StageContract';
 import type { TowerWaveOreState } from '../game/TowerData';
 import type { WeatherId } from '../game/WeatherData';
@@ -326,6 +329,17 @@ export class MineStage2D implements IMineStage {
   private transitionPaused = false;
   private riftIsOpen = false;
   private focusedPlotIndex: number | null = null;
+  private tutorialFocus: TutorialFocusTarget = 'none';
+  private overkillSplashEnabled = false;
+  private dualPitEventEnabled = false;
+  private tacticalState: TacticalStageState = {
+    focusActive: false,
+    burstActive: false,
+    focusedNodeId: null,
+    focusMineDmgMult: 1,
+    burstCritChanceBonus: 0,
+    burstCritDmgBonus: 0,
+  };
 
   private elapsed = 0;
   private overlayAccum = 0;
@@ -340,6 +354,9 @@ export class MineStage2D implements IMineStage {
 
     this.buildBackdropLayers();
     this.pit = new OrePit2D(this.activePalette);
+    this.pit.setNodeClickHandler((nodeId, pitEventKind) => {
+      this.callbacks.onOreNodeClick?.(nodeId, pitEventKind);
+    });
     this.host.pitLayer.addChild(this.pit.root);
     this.host.vfxLayer.addChild(this.vfx.root);
 
@@ -557,6 +574,7 @@ export class MineStage2D implements IMineStage {
     if (!this.shopAltarStage) {
       this.shopAltarStage = new ShopAltarStage2D((station) => this.callbacks.onShopStationClick?.(station));
       this.shopAltarStage.syncPlazaMiners(this.lastSyncedMinerIds);
+      this.shopAltarStage.setTutorialSellHighlight(this.tutorialFocus === 'sell-shop');
       this.shopAltarStage.shopRoot.visible = this.mode === 'shop';
       this.shopAltarStage.altarRoot.visible = this.mode === 'altar';
       this.host.worldLayer.addChildAt(this.shopAltarStage.shopRoot, 1);
@@ -856,6 +874,7 @@ export class MineStage2D implements IMineStage {
       root.zIndex = pos.y;
       root.eventMode = 'static';
       root.cursor = 'pointer';
+      root.hitArea = new Rectangle(-56, -108, 112, 126);
 
       const padGfx = new Graphics();
       root.addChild(padGfx);
@@ -972,9 +991,17 @@ export class MineStage2D implements IMineStage {
       const interval = computeStaggeredAttackInterval(slot.index, slot.miningMult);
       slot.attackCooldown = Math.max(0.05, slot.attackCooldown + interval);
 
-      const strikeDmg = Math.max(1, Math.round(slot.dmg * interval));
-      const isCrit = Math.random() < slot.critChance;
-      const finalDmg = isCrit ? Math.round(strikeDmg * slot.critMult) : strikeDmg;
+      const baseStrikeDmg = Math.max(1, Math.round(slot.dmg * interval));
+      const focusDmgMult = this.tacticalState.focusActive ? this.tacticalState.focusMineDmgMult : 1;
+      const strikeDmg = Math.max(1, Math.round(baseStrikeDmg * focusDmgMult));
+      const effCritChance = Math.min(
+        0.95,
+        slot.critChance + (this.tacticalState.burstActive ? this.tacticalState.burstCritChanceBonus : 0)
+      );
+      const effCritMult =
+        slot.critMult + (this.tacticalState.burstActive ? this.tacticalState.burstCritDmgBonus : 0);
+      const isCrit = Math.random() < effCritChance;
+      const finalDmg = isCrit ? Math.round(strikeDmg * effCritMult) : strikeDmg;
 
       const hit = this.pit.hitNearestOrRandomNode(finalDmg, { preferredNodeIndex: slot.index });
       if (!hit) continue;
@@ -985,8 +1012,8 @@ export class MineStage2D implements IMineStage {
       this.vfx.spawnTierAttack(hit.wx, hit.wy, slot.def.rarity, {
         fromX: slot.x,
         fromY: slot.y - Math.round(spriteH * 0.5),
-        isCrit,
-        scaleMult: hit.isMeteor ? 1.1 : 0.9,
+        isCrit: isCrit || this.tacticalState.burstActive,
+        scaleMult: (hit.isMeteor ? 1.1 : 0.9) * (this.tacticalState.burstActive ? 1.24 : this.tacticalState.focusActive ? 1.1 : 1),
       });
 
       const screen = this.w2s(hit.wx, hit.wy);
@@ -1002,6 +1029,37 @@ export class MineStage2D implements IMineStage {
       );
       if (hit.broken) {
         this.callbacks.onOreBroken?.(hit.variantKey, hit.meteorWeatherId, hit.pitEventKind, screen);
+        const splashDmg = Math.round((hit.excessDmg ?? 0) * ASCENSION_SPLASH_DMG_RATIO);
+        if (this.overkillSplashEnabled && !hit.isMeteor && splashDmg > 0) {
+          const splashHit = this.pit.hitNearestOrRandomNode(splashDmg);
+          if (splashHit) {
+            this.vfx.spawnTierAttack(splashHit.wx, splashHit.wy, 'twin', {
+              fromX: hit.wx,
+              fromY: hit.wy,
+              isCrit: true,
+              scaleMult: 0.72,
+            });
+            const splashScreen = this.w2s(splashHit.wx, splashHit.wy);
+            this.callbacks.onOreDamage?.(
+              splashHit.dmgDealt,
+              splashScreen.x,
+              splashScreen.y,
+              false,
+              false,
+              splashHit.pitEventKind,
+              false,
+              true
+            );
+            if (splashHit.broken) {
+              this.callbacks.onOreBroken?.(
+                splashHit.variantKey,
+                splashHit.meteorWeatherId,
+                splashHit.pitEventKind,
+                splashScreen
+              );
+            }
+          }
+        }
       }
     }
   }
@@ -1026,6 +1084,9 @@ export class MineStage2D implements IMineStage {
       const chestPos = this.getActiveChestPos();
       const chestScreen = this.w2s(chestPos.x, chestPos.y - 84);
       this.callbacks.onChestAnchor?.({ x: chestScreen.x, y: chestScreen.y, visible: true });
+      const pitCenter = this.pit.getTutorialCenterWorldPos();
+      const pitScreen = this.w2s(pitCenter.x, pitCenter.y);
+      this.callbacks.onPitAnchor?.({ x: pitScreen.x, y: pitScreen.y, visible: true });
       this.callbacks.onOreBars?.(this.pit.getAliveOreBars(this.w2s));
       this.callbacks.onShopAnchors?.([]);
       this.callbacks.onShopChibiBubbles?.([]);
@@ -1037,6 +1098,7 @@ export class MineStage2D implements IMineStage {
 
     this.callbacks.onOreBars?.([]);
     this.callbacks.onChestAnchor?.({ x: 0, y: 0, visible: false });
+    this.callbacks.onPitAnchor?.({ x: 0, y: 0, visible: false });
 
     if (this.mode === 'shop') {
       const sa = this.ensureShopAltarStage();
@@ -1229,9 +1291,9 @@ export class MineStage2D implements IMineStage {
     this.pit.setRespawnSpeedMult(mult);
   }
 
-  public spawnPitEvent(kind: PitEventKind): boolean {
+  public spawnPitEvent(kind: PitEventKind, keepExisting = false): boolean {
     if (this.pit.hasAliveMeteor()) return false;
-    return this.pit.activatePitEvent(kind) !== null;
+    return this.pit.activatePitEvent(kind, keepExisting || this.dualPitEventEnabled) !== null;
   }
 
   public clearPitEvent(): void {
@@ -1342,13 +1404,47 @@ export class MineStage2D implements IMineStage {
 
   public setTutorialPitZoom(zoomed: boolean): void {
     if (zoomed) {
-      const teamDps = this.pedestals.reduce((sum, s) => sum + (s.def ? s.dmg : 0), 0);
-      this.pit.spawnTutorialCenterOre(Math.max(450, teamDps * 4));
+      const teamDps = Math.max(10, this.pedestals.reduce((sum, s) => sum + (s.def ? s.dmg : 0), 0));
+      this.pit.spawnTutorialCenterOre(Math.max(25, Math.round(teamDps * 2.2)));
+      for (const s of this.pedestals) {
+        if (s.def) {
+          s.attackCooldown = Math.min(s.attackCooldown, 0.25);
+        }
+      }
+      this.setTutorialFocusTarget('pit');
+      this.emitHudAnchors();
+    } else if (this.tutorialFocus === 'pit') {
+      this.setTutorialFocusTarget('none');
+    } else {
+      this.pit.setTutorialHighlight(false);
     }
   }
 
-  public setTutorialChestZoom(): void {}
-  public setTutorialSellShopZoom(): void {}
+  public setTutorialChestZoom(zoomed = false): void {
+    if (zoomed) {
+      this.setTutorialFocusTarget('chest');
+      this.emitHudAnchors();
+    } else if (this.tutorialFocus === 'chest') {
+      this.setTutorialFocusTarget('none');
+    }
+  }
+
+  public setTutorialSellShopZoom(zoomed = false): void {
+    if (zoomed) {
+      this.setTutorialFocusTarget('sell-shop');
+    } else if (this.tutorialFocus === 'sell-shop') {
+      this.setTutorialFocusTarget('none');
+    } else {
+      this.shopAltarStage?.setTutorialSellHighlight(false);
+    }
+  }
+
+  /** Syncs PixiJS 2D tutorial stage focus state cleanly without drawing pulsing rings. */
+  public setTutorialFocusTarget(target: TutorialFocusTarget): void {
+    this.tutorialFocus = target;
+    this.pit.setTutorialHighlight(target === 'pit');
+    this.shopAltarStage?.setTutorialSellHighlight(target === 'sell-shop');
+  }
 
   public syncPlotUnitStats(
     slotIndex: number,
@@ -1422,6 +1518,29 @@ export class MineStage2D implements IMineStage {
     const nextTier: 0 | OverclockTier = active ? (tier === 2 || tier === 3 ? tier : 1) : 0;
     this.weatherFx.setFeverTier(nextTier);
     this.pit.setOverclockTier(nextTier);
+  }
+
+  public setTacticalState(next: TacticalStageState): void {
+    if (
+      this.tacticalState.focusActive === next.focusActive &&
+      this.tacticalState.burstActive === next.burstActive &&
+      this.tacticalState.focusedNodeId === next.focusedNodeId &&
+      this.tacticalState.focusMineDmgMult === next.focusMineDmgMult &&
+      this.tacticalState.burstCritChanceBonus === next.burstCritChanceBonus &&
+      this.tacticalState.burstCritDmgBonus === next.burstCritDmgBonus
+    ) {
+      return;
+    }
+    this.tacticalState = { ...next };
+    this.pit.setTacticalFocusState(next.focusActive, next.focusedNodeId);
+    this.towerArena?.setTacticalState(next.focusActive, next.burstActive);
+    this.omegaArena?.setTacticalState(next.focusActive, next.burstActive);
+    this.riftArena?.setTacticalState(next.focusActive, next.burstActive);
+  }
+
+  public setAscensionPerks(opts: { overkillSplash: boolean; dualPitEvent: boolean }): void {
+    this.overkillSplashEnabled = opts.overkillSplash;
+    this.dualPitEventEnabled = opts.dualPitEvent;
   }
 
   public setGraphicsQuality(quality: GraphicsQuality): void {

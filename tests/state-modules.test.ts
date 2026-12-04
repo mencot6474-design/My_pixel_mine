@@ -1,3 +1,25 @@
+import {
+  ASCENSION_UPGRADES,
+  getCommanderAuraBonuses,
+} from '../src/game/AscensionDomain';
+import { evaluateSquadSynergy } from '../src/game/SquadSynergyDomain';
+import {
+  BURST_SYNC_COOLDOWN_SEC,
+  BURST_SYNC_CRIT_CHANCE_BONUS,
+  BURST_SYNC_CRIT_DMG_BONUS,
+  BURST_SYNC_DURATION_SEC,
+  BURST_SYNC_FEVER_CHARGE,
+  createInitialTacticalCommandState,
+  FOCUS_BOSS_DMG_MULT,
+  FOCUS_MINE_DMG_MULT,
+  FOCUS_PIT_EVENT_PAYOUT_BONUS,
+  FOCUS_TARGET_COOLDOWN_SEC,
+  FOCUS_TARGET_DURATION_SEC,
+  getTacticalCombatModifiers,
+  getTacticalCommandSnapshotDomain,
+  triggerBurstSyncDomain,
+  triggerFocusTargetDomain,
+} from '../src/game/TacticalCommandDomain';
 import { describe, expect, it } from 'vitest';
 import { isNonSellableChibi } from '../src/game/DailyLoginData';
 import {
@@ -2621,6 +2643,204 @@ describe('Tahap C GameState Domain Modules', () => {
         const bossId = pickRandomTowerBossChibiId(() => i / 12);
         expect(getChibiById(bossId)?.rarity).toBe('twin');
       }
+    });
+  });
+
+  describe('TacticalCommandDomain', () => {
+    it('enforces cooldowns, active windows, and mode-specific combat modifiers', () => {
+      const tc = createInitialTacticalCommandState();
+      const t0 = 10_000;
+
+      expect(triggerFocusTargetDomain(tc, 2, t0)).toBe(true);
+      expect(triggerFocusTargetDomain(tc, 3, t0 + 1000)).toBe(false);
+      expect(tc.focusedNodeId).toBe(2);
+
+      const mineSnap = getTacticalCommandSnapshotDomain(tc, t0 + 2000);
+      expect(mineSnap.focus.active).toBe(true);
+      expect(mineSnap.focus.remainingSec).toBeCloseTo(FOCUS_TARGET_DURATION_SEC - 2, 2);
+      expect(mineSnap.focus.cooldownSec).toBeCloseTo(FOCUS_TARGET_COOLDOWN_SEC - 2, 2);
+
+      const mineMods = getTacticalCombatModifiers(tc, 'mine', t0 + 2000);
+      expect(mineMods.focusActive).toBe(true);
+      expect(mineMods.focusedNodeId).toBe(2);
+      expect(mineMods.dmgMult).toBeCloseTo(FOCUS_MINE_DMG_MULT, 4);
+      expect(mineMods.pitEventPayoutMult).toBeCloseTo(1 + FOCUS_PIT_EVENT_PAYOUT_BONUS, 4);
+
+      const bossMods = getTacticalCombatModifiers(tc, 'omega', t0 + 2000);
+      expect(bossMods.dmgMult).toBeCloseTo(FOCUS_BOSS_DMG_MULT, 4);
+
+      // Focus expires after duration, cooldown finishes after FOCUS_TARGET_COOLDOWN_SEC
+      expect(getTacticalCommandSnapshotDomain(tc, t0 + FOCUS_TARGET_DURATION_SEC * 1000 + 1).focus.active).toBe(false);
+      expect(triggerFocusTargetDomain(tc, 4, t0 + FOCUS_TARGET_COOLDOWN_SEC * 1000)).toBe(true);
+
+      // Burst Sync window & cooldown
+      expect(triggerBurstSyncDomain(tc, t0)).toBe(true);
+      expect(triggerBurstSyncDomain(tc, t0 + 500)).toBe(false);
+      const burstMods = getTacticalCombatModifiers(tc, 'mine', t0 + 1000);
+      expect(burstMods.burstActive).toBe(true);
+      expect(burstMods.critChanceBonus).toBeCloseTo(BURST_SYNC_CRIT_CHANCE_BONUS, 4);
+      expect(burstMods.critDmgBonus).toBeCloseTo(BURST_SYNC_CRIT_DMG_BONUS, 4);
+
+      expect(getTacticalCommandSnapshotDomain(tc, t0 + BURST_SYNC_DURATION_SEC * 1000 + 1).burst.active).toBe(false);
+      expect(triggerBurstSyncDomain(tc, t0 + BURST_SYNC_COOLDOWN_SEC * 1000)).toBe(true);
+    });
+
+    it('integrates Burst Sync Fever charge and arena damage scaling in GameState', () => {
+      const state = new GameState();
+
+      const now = 50_000;
+      const beforeCharge = state.overclock.charge;
+      expect(state.triggerBurstSync('mine', now)).toBe(true);
+      expect(state.overclock.charge).toBeCloseTo(beforeCharge + BURST_SYNC_FEVER_CHARGE, 2);
+
+      // Omega Boss strike benefits from Focus Target + Burst Sync
+      state.omegaKeys = 1;
+      expect(state.startOmegaBoss('crimson-ronin')).toBe(true);
+      const baseStrike = state.applyOmegaSquadStrike(0, 0.5, () => 0.99);
+      expect(baseStrike.dmgDealt).toBeGreaterThan(0);
+
+      expect(state.triggerFocusTarget(undefined, now + 30_000)).toBe(true);
+      const focusedStrike = state.applyOmegaSquadStrike(0, 0.5, () => 0.99, now + 30_500);
+      expect(focusedStrike.dmgDealt).toBeGreaterThan(baseStrike.dmgDealt);
+    });
+  });
+
+  describe('AscensionDomain, SquadSynergyDomain & Endless Tower 81+', () => {
+    it('enforces W12 gate, awards 1 Ascension Coin per Rebirth, keeps only twin/omega/novel/anomaly, and grants starter fallback when none owned', () => {
+      const state = new GameState();
+      expect(state.canPerformAscension()).toBe(false);
+      expect(state.performAscensionRebirth()).toBe(false);
+
+      // Unlock through singularity (W12), give normal + kept units
+      state.unlockedWorlds.push('singularity');
+      state.activeWorldId = 'singularity';
+      state.cash = 1e18;
+      state.gems = 99999;
+      state.miners['astral-recruit'] = 4;
+      state.miners['yukikage-twins'] = 1;
+      state.miners['crimson-ronin'] = 1;
+      state.chibiStars['yukikage-twins'] = 3;
+      state.chibiStars['astral-recruit'] = 5;
+      state.craftedRelics.add('miner_lantern');
+      state.equippedRelics = ['miner_lantern'];
+      state.discovered.add('yukikage-twins');
+      state.discovered.add('astral-recruit');
+      state.towerBestFloor = 80;
+
+      expect(state.canPerformAscension()).toBe(true);
+      expect(state.performAscensionRebirth()).toBe(true);
+
+      expect(state.ascensionCount).toBe(1);
+      expect(state.ascensionCoins).toBe(1);
+      expect(state.unlockedWorlds).toEqual(['underground']);
+      expect(state.activeWorldId).toBe('underground');
+      expect(state.cash).toBe(0);
+      expect(state.gems).toBe(0);
+      expect(state.equippedRelics).toEqual([]);
+      expect(state.craftedRelics.size).toBe(0);
+
+      // Normal unit & its stars reset; Twin & Omega kept; Index & towerBestFloor kept
+      expect(state.miners['astral-recruit'] ?? 0).toBe(0);
+      expect(state.chibiStars['astral-recruit'] ?? 0).toBe(0);
+      expect(state.miners['yukikage-twins']).toBe(1);
+      expect(state.miners['crimson-ronin']).toBe(1);
+      expect(state.chibiStars['yukikage-twins']).toBe(3);
+      expect(state.discovered.has('astral-recruit')).toBe(true);
+      expect(state.towerBestFloor).toBe(80);
+
+      // Rebirth with zero kept tiers grants 1x astral-recruit fallback on plot 0
+      const emptyState = new GameState();
+      emptyState.unlockedWorlds.push('singularity');
+      expect(emptyState.performAscensionRebirth()).toBe(true);
+      expect(emptyState.miners['astral-recruit']).toBe(1);
+      expect(emptyState.plotMiners[0]).toBe('astral-recruit');
+    });
+
+    it('buys Ascension Coin upgrades (Commander Slot HUD, Relic Slot #4, Fever Floor Lv.1) and persists across save/load', () => {
+      const state = new GameState();
+      state.unlockedWorlds.push('singularity');
+      state.miners['yukikage-twins'] = 2;
+      state.chibiStars['yukikage-twins'] = 3;
+      expect(state.performAscensionRebirth()).toBe(true);
+      expect(state.ascensionCoins).toBe(1);
+      expect(ASCENSION_UPGRADES.length).toBeGreaterThanOrEqual(7);
+
+      // Buy Commander Slot HUD (1 Coin), assign Commander
+      expect(state.buyAscensionUpgrade('commander_slot')).toBe(true);
+      expect(state.ascensionCoins).toBe(0);
+      expect(state.hasAscensionUpgrade('commander_slot')).toBe(true);
+      expect(state.setCommanderChibi('yukikage-twins')).toBe(true);
+      const aura = getCommanderAuraBonuses('yukikage-twins', 3, true);
+      expect(aura.teamDmgPct).toBeGreaterThan(0.25);
+
+      // Give 2 more Rebirth coins to test Relic Slot #4 and Fever Floor Lv.1
+      state.ascensionCoins += 2;
+      expect(state.buyAscensionUpgrade('relic_slot_4')).toBe(true);
+      expect(state.getMaxEquippedRelics()).toBe(4);
+      state.craftedRelics.add('miner_lantern');
+      state.craftedRelics.add('prism_heart');
+      state.craftedRelics.add('ember_gauntlet');
+      state.craftedRelics.add('chrono_compass');
+      expect(state.toggleEquipRelic('miner_lantern')).toBe('equipped');
+      expect(state.toggleEquipRelic('prism_heart')).toBe('equipped');
+      expect(state.toggleEquipRelic('ember_gauntlet')).toBe('equipped');
+      expect(state.toggleEquipRelic('chrono_compass')).toBe('equipped');
+      expect(state.equippedRelics.length).toBe(4);
+
+      expect(state.buyAscensionUpgrade('fever_floor')).toBe(true);
+      state.stepOverclock(100_000);
+      expect(state.isOverclockActive(100_000)).toBe(true);
+      expect(state.getOverclockTier(100_000)).toBeGreaterThanOrEqual(1);
+
+      const saved = serializeSavePayload(state);
+      const reloaded = new GameState();
+      deserializeSaveJson(reloaded, JSON.stringify(saved));
+      expect(reloaded.ascensionCount).toBe(1);
+      expect(reloaded.hasAscensionUpgrade('relic_slot_4')).toBe(true);
+      expect(reloaded.equippedRelics.length).toBe(4);
+      expect(reloaded.commanderChibiId).toBe('yukikage-twins');
+    });
+
+    it('evaluates cross-tier Squad Synergy bonuses', () => {
+      const syn = evaluateSquadSynergy(
+        ['yukikage-twins', 'crimson-clock-marshal', 'crimson-ronin', 'void-asura', 'obsidian-sovereign'],
+        null
+      );
+      expect(syn.primaryTitle).toBe('Singularity Apex');
+      expect(syn.dmgPct).toBeGreaterThanOrEqual(0.45);
+      expect(syn.bossDmgPct).toBeGreaterThan(0);
+    });
+
+    it('supports Endless Tower 81+ mode after clearing Floor 80 while keeping Floor 1-80 campaign intact', () => {
+      const state = new GameState();
+      state.towerKeys = 3;
+      // Cannot enter Endless before beating Floor 80
+      expect(state.startTowerEndlessRun()).toBe(false);
+
+      state.towerBestFloor = TOWER_MAX_FLOOR;
+      const f81 = getTowerFloorDef(81, true);
+      const f85 = getTowerFloorDef(85, true);
+      expect(f81.floor).toBe(81);
+      expect(f85.floor).toBe(85);
+      expect(f85.hp).toBeGreaterThan(f81.hp);
+
+      expect(state.startTowerEndlessRun(50_000)).toBe(true);
+      expect(state.towerRun?.floor).toBe(81);
+      expect(state.towerRun?.isEndless).toBe(true);
+      state.towerRun!.wave = 10;
+      state.towerRun!.isBossWave = true;
+      state.towerRun!.bossInvulLeft = 0;
+      const win81 = state.applyTowerTargetDamage(null, state.towerRun!.hp + 100);
+      expect(win81.floorCleared).toBe(true);
+      expect(win81.towerCompleted).toBe(false);
+      expect(state.towerBestEndlessFloor).toBe(81);
+      expect(state.towerBestFloor).toBe(80);
+    });
+
+    it('grants starter balance of 10,000 cash and 1,000 gems for immediate upgrades', () => {
+      const fresh = new GameState();
+      expect(fresh.cash).toBe(10_000);
+      expect(fresh.gems).toBe(1_000);
     });
   });
 });

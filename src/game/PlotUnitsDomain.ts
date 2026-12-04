@@ -2,7 +2,6 @@ import { CHIBI_CATALOG, getChibiById } from './ChibiCatalog';
 import { STAGE_PEDESTAL_COUNT } from './WorldPalettes';
 import {
   CHIBI_MAX_STARS,
-  computeWorldResonances,
   ENCHANTS,
   getChibiStarTier,
   getEffectiveChibiBaseDps,
@@ -48,6 +47,12 @@ import { RETURN_RUSH_BOOST_ID, RETURN_RUSH_SPEED_BONUS } from './OfflineEarnings
 import { OverclockTier } from './OverclockDomain';
 import { getOverclockTierBuffs } from './OverclockDomain';
 import { ResearchEffectType } from './ResearchData';
+import {
+  ASCENSION_DMG_PER_REBIRTH_PCT,
+  computeSquadWorldResonances,
+  getCommanderAuraBonuses,
+} from './AscensionDomain';
+import { evaluateSquadSynergy } from './SquadSynergyDomain';
 import { getPermanentMinerCount, getTrialOwnedCount, type TwinTrialState } from './TwinTrialDomain';
 import { WeatherId } from './WeatherData';
 
@@ -108,6 +113,9 @@ export interface PlotUnitsContext {
   unlockedWorlds?: readonly WorldId[];
   discovered?: ReadonlySet<string>;
   twinTrial?: TwinTrialState;
+  ascensionCount?: number;
+  commanderChibiId?: string | null;
+  commanderUnlocked?: boolean;
   getActiveResearchBonus(effectType: ResearchEffectType): number;
   getRelicBonus(stat: RelicEffectStat): number;
   getWeatherDamageMult(): number;
@@ -280,22 +288,26 @@ export function autoStarUpAllUnits(ctx: PlotUnitsContext, emit: () => void = () 
 }
 
 export function getActiveWorldResonancesList(
-  ctx: Pick<PlotUnitsContext, 'plotMiners'>
+  ctx: Pick<PlotUnitsContext, 'plotMiners' | 'commanderChibiId' | 'commanderUnlocked'>
 ): WorldResonanceStatus[] {
-  return computeWorldResonances(ctx.plotMiners);
+  return computeSquadWorldResonances(
+    ctx.plotMiners,
+    ctx.commanderChibiId ?? null,
+    Boolean(ctx.commanderUnlocked)
+  );
 }
 
 export function getWorldResonanceDmgPct(
-  ctx: Pick<PlotUnitsContext, 'plotMiners'>,
+  ctx: Pick<PlotUnitsContext, 'plotMiners' | 'commanderChibiId' | 'commanderUnlocked'>,
   worldId: WorldId | null
 ): number {
   if (!worldId) return 0;
-  const match = computeWorldResonances(ctx.plotMiners).find((r) => r.worldId === worldId);
+  const match = getActiveWorldResonancesList(ctx).find((r) => r.worldId === worldId);
   return match ? match.tier.dmgBonusPct : 0;
 }
 
 export function getActiveStarAndResonanceBonuses(
-  ctx: Pick<PlotUnitsContext, 'plotUnits' | 'plotMiners' | 'chibiStars'>
+  ctx: Pick<PlotUnitsContext, 'plotUnits' | 'plotMiners' | 'chibiStars' | 'commanderChibiId' | 'commanderUnlocked'>
 ): { oreDropBonusPct: number; sellBonusPct: number; gemBonusPct: number } {
   let oreDropBonusPct = 0;
   let sellBonusPct = 0;
@@ -308,11 +320,22 @@ export function getActiveStarAndResonanceBonuses(
       gemBonusPct += tier.dropBonusPct;
     }
   }
-  for (const res of computeWorldResonances(ctx.plotMiners)) {
+  for (const res of getActiveWorldResonancesList(ctx)) {
     oreDropBonusPct += res.tier.oreDropBonusPct;
     sellBonusPct += res.tier.sellBonusPct;
     gemBonusPct += res.tier.gemBonusPct;
   }
+  const cmdrAura = getCommanderAuraBonuses(
+    ctx.commanderChibiId ?? null,
+    ctx.chibiStars,
+    Boolean(ctx.commanderUnlocked)
+  );
+  const synergy = evaluateSquadSynergy(
+    ctx.plotMiners,
+    ctx.commanderUnlocked ? (ctx.commanderChibiId ?? null) : null
+  );
+  oreDropBonusPct += cmdrAura.oreDropPct + synergy.oreDropPct;
+  sellBonusPct += cmdrAura.oreSellPct;
   return { oreDropBonusPct, sellBonusPct, gemBonusPct };
 }
 
@@ -374,6 +397,20 @@ function computeUnitBaseDmgParts(
     1 +
     (ctx.claimedIndexRewards ? getActiveIndexPassiveBonusesDomain(ctx.claimedIndexRewards).allDmgPct : 0) +
     (ctx.claimedAchievements ? getAchievementAllDmgBonusDomain(ctx.claimedAchievements) : 0);
+  const cmdrAura = getCommanderAuraBonuses(
+    ctx.commanderChibiId ?? null,
+    ctx.chibiStars,
+    Boolean(ctx.commanderUnlocked)
+  );
+  const synergy = evaluateSquadSynergy(
+    ctx.plotMiners,
+    ctx.commanderUnlocked ? (ctx.commanderChibiId ?? null) : null
+  );
+  const ascensionDmgMult =
+    1 +
+    Math.max(0, ctx.ascensionCount ?? 0) * ASCENSION_DMG_PER_REBIRTH_PCT +
+    cmdrAura.teamDmgPct +
+    synergy.dmgPct;
   const dmgMult = Number((1 + (unit.speedLevel - 1) * CHIBI_DMG_MULT_PER_LEVEL).toFixed(2));
   const nextDmgMult =
     unit.speedLevel >= 17
@@ -389,7 +426,8 @@ function computeUnitBaseDmgParts(
     starTier.dmgMult *
     resonanceDmgMult *
     fusionTeamDmgMult *
-    indexAllDmgMult;
+    indexAllDmgMult *
+    ascensionDmgMult;
   return {
     effBaseDps,
     baseDmg: sharedMult * lvlScale(unit.damageLevel),
@@ -435,12 +473,23 @@ export function computePlotUnitStats(
       returnRushSpeed
     ).toFixed(2)
   );
+  const cmdrAura = getCommanderAuraBonuses(
+    ctx.commanderChibiId ?? null,
+    ctx.chibiStars,
+    Boolean(ctx.commanderUnlocked)
+  );
+  const synergy = evaluateSquadSynergy(
+    ctx.plotMiners,
+    ctx.commanderUnlocked ? (ctx.commanderChibiId ?? null) : null
+  );
   const baseCrit =
     CHIBI_BASE_CRIT_CHANCE +
     ctx.getActiveResearchBonus('chibiCritChancePct') +
     starTier.miningSpeedBonus +
     (enc ? enc.miningSpeedPct * 0.25 : 0) +
-    (returnRushSpeed > 0 ? 0.1 : 0);
+    (returnRushSpeed > 0 ? 0.1 : 0) +
+    cmdrAura.critChanceBonus +
+    synergy.critChanceBonus;
   const critChance = Number(
     Math.min(CHIBI_MAX_CRIT_CHANCE, baseCrit + (unit.miningSpeedLevel - 1) * CHIBI_CRIT_PER_LEVEL).toFixed(3)
   );
@@ -450,7 +499,9 @@ export function computePlotUnitStats(
       : Number(
           Math.min(CHIBI_MAX_CRIT_CHANCE, baseCrit + unit.miningSpeedLevel * CHIBI_CRIT_PER_LEVEL).toFixed(3)
         );
-  const critMult = Number((CHIBI_CRIT_DMG_MULT + ctx.getActiveResearchBonus('chibiCritDmgPct')).toFixed(2));
+  const critMult = Number(
+    (CHIBI_CRIT_DMG_MULT + ctx.getActiveResearchBonus('chibiCritDmgPct') + synergy.critDmgBonus).toFixed(2)
+  );
   const worth = Math.round(baseDmg * 12);
 
   const upgradeCostMult = getChibiUpgradeCostMult(chibi.id, ctx.unlockedWorlds, ctx.discovered);

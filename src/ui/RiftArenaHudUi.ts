@@ -11,6 +11,7 @@ import type { RiftBattleSummary } from '../game/RiftDomain';
 import { getChibiById } from '../game/ChibiCatalog';
 import { hudIconHtml, riftShardIconHtml } from './HudIcons';
 import { TW_CLOSE_BTN } from './HudShared';
+import { renderTacticalCommandBarHtml } from './TacticalCommandHudUi';
 
 export class RiftArenaHudUi {
   constructor(
@@ -114,7 +115,8 @@ export class RiftArenaHudUi {
           <div class="w-[74px] shrink-0 hidden sm:block"></div>
         </div>
 
-        <div class="flex justify-center pb-1">
+        <div class="flex flex-col items-center gap-1.5 pb-1">
+          ${renderTacticalCommandBarHtml(this.state.getTacticalCommandSnapshot(), 'rift')}
           <div class="px-3.5 py-1 rounded-full border-2 border-[#14111d] bg-[#14111d]/85 text-[#e0f2fe] text-[11px] font-black tracking-wide">
             CHIBI SQUAD AUTO-BATTLE • CLIMB TIER 1–${RIFT_TIER_DEFS.length} IN 30s!
           </div>

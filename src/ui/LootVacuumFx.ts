@@ -1,4 +1,5 @@
 import { fmtInt, fmtMoney } from '../game/NumberFormat';
+import { hudIconHtml, stickerIconHtml } from './HudIcons';
 
 export type LootVacuumBreakKind = 'ore' | 'geode' | 'meteor' | 'crystal_surge' | 'golden_vein';
 export type LootOrbKind = 'ore' | 'gem' | 'fever';
@@ -118,12 +119,12 @@ function resolveOrbTarget(
 
 function buildOrbMarkup(kind: LootOrbKind): string {
   if (kind === 'gem') {
-    return `<svg viewBox="0 0 20 20" width="16" height="16" fill="none"><path d="M10 2L17 7.5L14 17.5H6L3 7.5L10 2Z" fill="#38bdf8" stroke="#14111d" stroke-width="2" stroke-linejoin="round"/><path d="M10 2L13 7.5L10 17.5L7 7.5L10 2Z" fill="#bae6fd"/></svg>`;
+    return hudIconHtml('gem', 16, 'Gem');
   }
   if (kind === 'fever') {
-    return `<svg viewBox="0 0 20 20" width="15" height="15" fill="none"><path d="M11.5 1.5L4.5 11H10L8.5 18.5L15.5 9H10L11.5 1.5Z" fill="#fde047" stroke="#14111d" stroke-width="1.8" stroke-linejoin="round"/></svg>`;
+    return stickerIconHtml('burst_sync', 15, 'Fever');
   }
-  return `<svg viewBox="0 0 20 20" width="15" height="15" fill="none"><path d="M10 2.5L16.5 6.5L15 15.5L10 18L5 15.5L3.5 6.5L10 2.5Z" fill="#2ee59d" stroke="#14111d" stroke-width="2" stroke-linejoin="round"/></svg>`;
+  return stickerIconHtml('synergy_prism', 15, 'Ore');
 }
 
 function stepOrbs(nowMs: number): void {

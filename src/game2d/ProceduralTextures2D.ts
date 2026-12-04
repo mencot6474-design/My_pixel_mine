@@ -369,3 +369,26 @@ export function getRiftPortalGateTexture(isOpen: boolean): Texture {
     ctx.globalAlpha = 1;
   });
 }
+
+/** Crisp white disc texture (`16x16`) tinted & scaled by pooled weather particle sprites. */
+export function getWeatherParticleDiscTexture(): Texture {
+  return getOrCreateTexture('weather-particle-disc', 16, 16, (ctx) => {
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(8, 8, 7, 0, Math.PI * 2);
+    ctx.fill();
+  });
+}
+
+/** Angled white rain streak texture (`8x18`) tinted by pooled weather particle sprites. */
+export function getWeatherRainStreakTexture(): Texture {
+  return getOrCreateTexture('weather-rain-streak', 8, 18, (ctx) => {
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.6;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(6, 1.5);
+    ctx.lineTo(2, 15.5);
+    ctx.stroke();
+  });
+}

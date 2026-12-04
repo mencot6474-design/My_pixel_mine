@@ -1,7 +1,8 @@
-import { Container, Graphics } from 'pixi.js';
+import { Container, Sprite } from 'pixi.js';
 import type { OverclockTier } from '../game/OverclockDomain';
 import type { WeatherId } from '../game/WeatherData';
 import { VIRTUAL_STAGE_H, VIRTUAL_STAGE_W } from './PixiAppHost';
+import { getWeatherParticleDiscTexture, getWeatherRainStreakTexture } from './ProceduralTextures2D';
 
 interface WeatherParticle {
   x: number;
@@ -16,18 +17,18 @@ const MAX_WEATHER_PARTICLES = 64;
 
 /**
  * Lightweight pooled 2D PixiJS v8 weather & Fever particle layer.
+ * Uses pre-allocated Sprites over cached textures so zero Graphics geometry is rebuilt per frame.
  */
 export class WeatherFx2D {
   public readonly root = new Container();
-  private readonly gfx = new Graphics();
   private readonly particles: WeatherParticle[] = [];
+  private readonly sprites: Sprite[] = [];
   private weatherId: WeatherId = 'light_rain';
   private feverTier: 0 | OverclockTier = 0;
   private qualityScale = 1;
-  private hadDrawn = false;
 
   constructor() {
-    this.root.addChild(this.gfx);
+    this.root.eventMode = 'none';
     for (let i = 0; i < MAX_WEATHER_PARTICLES; i++) {
       this.particles.push({
         x: Math.random() * VIRTUAL_STAGE_W,
@@ -37,6 +38,12 @@ export class WeatherFx2D {
         size: 2.5,
         alpha: 0.45,
       });
+      const sprite = new Sprite();
+      sprite.anchor.set(0.5);
+      sprite.eventMode = 'none';
+      sprite.visible = false;
+      this.sprites.push(sprite);
+      this.root.addChild(sprite);
     }
     this.reseedVelocities();
   }
@@ -90,14 +97,11 @@ export class WeatherFx2D {
         : Math.round(MAX_WEATHER_PARTICLES * this.qualityScale);
 
     if (activeCount <= 0) {
-      if (this.hadDrawn) {
-        this.gfx.clear();
-        this.hadDrawn = false;
+      for (let i = 0; i < this.sprites.length; i++) {
+        if (this.sprites[i].visible) this.sprites[i].visible = false;
       }
       return;
     }
-    this.hadDrawn = true;
-    this.gfx.clear();
 
     const color =
       this.feverTier === 3
@@ -117,6 +121,8 @@ export class WeatherFx2D {
                     : 0x7dd3fc;
 
     const isStreak = this.weatherId === 'light_rain' && this.feverTier === 0;
+    const tex = isStreak ? getWeatherRainStreakTexture() : getWeatherParticleDiscTexture();
+
     for (let i = 0; i < activeCount; i++) {
       const p = this.particles[i];
       p.x += p.vx * dtSec;
@@ -126,14 +132,17 @@ export class WeatherFx2D {
       if (p.x > VIRTUAL_STAGE_W + 20) p.x = -20;
       if (p.x < -20) p.x = VIRTUAL_STAGE_W + 20;
 
-      if (isStreak) {
-        this.gfx
-          .moveTo(p.x, p.y)
-          .lineTo(p.x - 4, p.y + 14)
-          .stroke({ color, width: 1.5, alpha: p.alpha });
-      } else {
-        this.gfx.circle(p.x, p.y, p.size).fill({ color, alpha: p.alpha });
-      }
+      const sprite = this.sprites[i];
+      if (sprite.texture !== tex) sprite.texture = tex;
+      sprite.position.set(p.x, p.y);
+      sprite.tint = color;
+      sprite.alpha = p.alpha;
+      sprite.scale.set(isStreak ? 1 : (p.size * 2) / 14);
+      sprite.visible = true;
+    }
+
+    for (let i = activeCount; i < this.sprites.length; i++) {
+      if (this.sprites[i].visible) this.sprites[i].visible = false;
     }
   }
 

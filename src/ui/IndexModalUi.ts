@@ -18,7 +18,7 @@ import { OMEGA_BOSS_DEFS } from '../game/OmegaData';
 import { ANOMALY_CHIBI_DEFS } from '../game/AnomalyData';
 import { NOVEL_SHOP_ITEMS, PREMIUM_SHOP_ITEMS } from '../game/PremiumShopData';
 import { getWeatherById } from '../game/WeatherData';
-import { enchantDiceIconHtml, hudIconHtml, meteorIconHtml, oreIconSvg } from './HudIcons';
+import { enchantDiceIconHtml, hudIconHtml, meteorIconHtml, oreIconSvg, stickerIconHtml } from './HudIcons';
 import {
   applyInspectRing,
   chibiPortraitHtml,
@@ -288,12 +288,12 @@ export class IndexModalUi {
 
   private buildPassiveBadgeIconSvg(kind: 'oreSellPct' | 'oreDropPct' | 'allDmgPct'): string {
     if (kind === 'oreSellPct') {
-      return `<svg class="w-3.5 h-3.5 shrink-0 text-[#4ade80]" viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="7.5" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.8"/><path d="M10 5.5v9M12.3 7.8c0-.9-1-1.6-2.3-1.6s-2.3.7-2.3 1.6c0 1 1 1.4 2.3 1.7 1.3.3 2.3.7 2.3 1.7 0 .9-1 1.6-2.3 1.6s-2.3-.7-2.3-1.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`;
+      return hudIconHtml('trade', 14, 'Sell Bonus');
     }
     if (kind === 'oreDropPct') {
-      return `<svg class="w-3.5 h-3.5 shrink-0 text-[#38bdf8]" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 2.5L16.5 7.5L14 16.5H6L3.5 7.5L10 2.5Z" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M10 2.5V16.5M3.5 7.5H16.5" stroke="currentColor" stroke-width="1.2" opacity="0.7"/></svg>`;
+      return stickerIconHtml('synergy_prism', 14, 'Ore Drop Bonus');
     }
-    return `<svg class="w-3.5 h-3.5 shrink-0 text-[#fb923c]" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M15.5 3.5L16.5 4.5L9.2 11.8L11 13.6L9.6 15L7.8 13.2L5 16L4 15L6.8 12.2L5 10.4L6.4 9L8.2 10.8L15.5 3.5Z" fill="currentColor" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/></svg>`;
+    return stickerIconHtml('blessing_breaker_click', 14, 'All DMG Bonus');
   }
 
   private buildMilestoneRewardsStripHtml(): string {
@@ -354,7 +354,7 @@ export class IndexModalUi {
             : 'border-2 border-[#14111d] bg-[#ffffff]';
 
         const actionHtml = claimed
-          ? `<span class="mam-pill min-w-[78px] h-[28px] bg-[#2ee59d] text-[#14111d]"><svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 16 16" fill="none"><path d="M3.5 8.5L6.5 11.5L12.5 4.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Claimed</span>`
+          ? `<span class="mam-pill min-w-[78px] h-[28px] bg-[#2ee59d] text-[#14111d]"><span class="font-black leading-none" aria-hidden="true">✓</span>Claimed</span>`
           : ready
             ? `<button type="button" class="mam-sheen-hover relative overflow-hidden mam-pill min-w-[78px] h-[28px] bg-[#ff4d2e] text-white cursor-pointer hover:brightness-105 active:scale-95 transition-[transform,filter]" data-claim-index-milestone="${m.id}">${hudIconHtml('sparkle', 13, 'Claim')}Claim</button>`
             : `<span class="mam-pill min-w-[78px] h-[28px] bg-[#fcecc8] text-[#5b526e]">${progress.found}/${needed}</span>`;
@@ -365,7 +365,7 @@ export class IndexModalUi {
             <div class="min-w-0 flex-1 flex flex-col gap-1 text-left">
               <div class="flex items-center gap-1 flex-wrap">
                 <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border-[1.5px] border-[#14111d] text-[11px] font-black text-[#14111d] ${m.thresholdPct === 100 ? 'bg-[#fde047]' : 'bg-[#7dd3fc]'} tabular-nums">
-                  <svg class="w-3 h-3" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 1.5l1.9 3.9 4.3.6-3.1 3 .7 4.3L8 11.3l-3.8 2 .7-4.3-3.1-3 4.3-.6L8 1.5z"/></svg>
+                  ${stickerIconHtml('crit_star', 13, 'Milestone')}
                   ${m.thresholdPct}%
                 </span>
                 ${rewardChips.join('')}

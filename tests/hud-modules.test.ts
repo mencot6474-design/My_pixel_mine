@@ -17,6 +17,11 @@ import {
   SETTINGS_STORAGE_KEY,
 } from '../src/game/GameSettings';
 import { GameState } from '../src/game/GameState';
+import { AscensionModalUi, renderCommanderHudCardHtml, renderSynergyHudPillHtml } from '../src/ui/AscensionModalUi';
+import {
+  renderTacticalCommandBarHtml,
+  updateTacticalCommandBarDom,
+} from '../src/ui/TacticalCommandHudUi';
 import {
   getAltarRollButtonState,
   renderAltarStripCardsHtml,
@@ -57,7 +62,7 @@ import {
   renderFeverScreenFxHtml,
   shouldShowTwinTrialHudButton,
 } from '../src/ui/HudChromeRenderer';
-import { stepHudSlowTick } from '../src/ui/HudActionRouter';
+import { buildHudCoordinatorActions, stepHudSlowTick, updateHudCurrencyAndBadges } from '../src/ui/HudActionRouter';
 import {
   clampLoadingProgress,
   getModeLoadingLabels,
@@ -89,7 +94,6 @@ import { HudOmegaBridge } from '../src/ui/HudOmegaBridge';
 import { TowerArenaHudUi } from '../src/ui/TowerArenaHudUi';
 import { towerBlessingIconHtml } from '../src/ui/HudIcons';
 import { TOWER_BLESSINGS } from '../src/game/TowerData';
-import { buildHudCoordinatorActions } from '../src/ui/HudActionRouter';
 import { ShopModalsUi } from '../src/ui/ShopModalsUi';
 import { OfflineModalUi } from '../src/ui/OfflineModalUi';
 import { SettingsModalUi } from '../src/ui/SettingsModalUi';
@@ -1052,6 +1056,7 @@ describe('Tahap B HUD Modules', () => {
       expect(css).toContain('body[data-tutorial-active="true"]');
       expect(css).toContain('body[data-tutorial-step="click-chest"] [data-action="open-chest"]');
       expect(css).toContain('body[data-tutorial-step="go-shop"] [data-action="shops-pill"]');
+      expect(css).toContain('body[data-tutorial-step="click-sell-shop"] [data-shop-station="sell"]');
       expect(css).toContain('body[data-tutorial-step="click-sell-shop"] [data-action="open-sell-shop"]');
       expect(css).toContain('@keyframes mamTutNudge');
       expect(css).toContain('[data-tutorial-nudge="true"]');
@@ -1132,6 +1137,88 @@ describe('Tahap B HUD Modules', () => {
         expect(shouldIgnoreHudShortcutDuringTutorial(true, '`')).toBe(true);
         expect(shouldIgnoreHudShortcutDuringTutorial(true, '1')).toBe(true);
         expect(shouldIgnoreHudShortcutDuringTutorial(false, 'Escape')).toBe(false);
+      } finally {
+        vi.useRealTimers();
+        (globalThis as unknown as { window: unknown }).window = origWin;
+        (globalThis as unknown as { document: unknown }).document = origDoc;
+        (globalThis as unknown as { localStorage: unknown }).localStorage = origStorage;
+      }
+    });
+
+    it('tracks 2D PixiJS pit anchors and emits step-aligned stage focus targets', () => {
+      const origWin = globalThis.window;
+      const origDoc = globalThis.document;
+      const origStorage = globalThis.localStorage;
+      try {
+        (globalThis as unknown as { localStorage: unknown }).localStorage = {
+          getItem: () => null,
+          setItem: vi.fn(),
+        };
+        const arrowStyle: Record<string, string> = {};
+        const arrowMock = {
+          style: arrowStyle,
+          removeAttribute: vi.fn(),
+          setAttribute: vi.fn(),
+        };
+        const overlayEl = {
+          id: '',
+          className: '',
+          innerHTML: '',
+          querySelector: (sel: string) => (sel === '#tutorialArrow' ? arrowMock : null),
+          addEventListener: vi.fn(),
+        };
+        (globalThis as unknown as { window: unknown }).window = {
+          location: { search: '' },
+          requestAnimationFrame: (cb: () => void) => {
+            cb();
+            return 1;
+          },
+          setTimeout: (cb: () => void, ms: number) => setTimeout(cb, ms),
+          clearTimeout: (id: ReturnType<typeof setTimeout>) => clearTimeout(id),
+        };
+        (globalThis as unknown as { document: unknown }).document = {
+          body: { dataset: {}, appendChild: vi.fn() },
+          createElement: () => overlayEl,
+          querySelectorAll: () => [],
+          querySelector: () => null,
+          addEventListener: vi.fn(),
+        };
+
+        const focusLog: string[] = [];
+        const tut = new TutorialUi(vi.fn(), vi.fn(), vi.fn(), undefined, undefined, {
+          onSetFocusTarget: (target) => focusLog.push(target),
+        });
+        tut.mount();
+        expect(focusLog.at(-1)).toBe('none');
+
+        tut.advance(); // mine-ore
+        expect(focusLog.at(-1)).toBe('pit');
+        tut.updatePitAnchor(842, 340, true);
+        expect(arrowStyle.display).toBe('block');
+        expect(arrowStyle.left).toBe('842px');
+        expect(arrowStyle.top).toBe('326px');
+
+        tut.notifyOreBroken(); // click-plot
+        expect(focusLog.at(-1)).toBe('plot0');
+        expect(tut.canInteractWithStageTarget('plot', 0)).toBe(true);
+
+        tut.syncView('mine', 'none', 0); // upgrade-dmg
+        expect(focusLog.at(-1)).toBe('none');
+
+        vi.useFakeTimers();
+        tut.notifyUpgraded();
+        vi.advanceTimersByTime(TUTORIAL_AUTO_CLOSE_DELAY_MS); // click-chest
+        expect(focusLog.at(-1)).toBe('chest');
+
+        tut.syncView('mine', 'chest', null); // take-all-chest
+        expect(focusLog.at(-1)).toBe('none');
+        tut.notifyChestTaken();
+        vi.advanceTimersByTime(TUTORIAL_AUTO_CLOSE_DELAY_MS); // go-shop
+        tut.syncView('shop', 'none', null); // click-sell-shop
+        expect(focusLog.at(-1)).toBe('sell-shop');
+
+        tut.skip();
+        expect(focusLog.at(-1)).toBe('none');
       } finally {
         vi.useRealTimers();
         (globalThis as unknown as { window: unknown }).window = origWin;
@@ -1233,6 +1320,9 @@ describe('Tahap B HUD Modules', () => {
       expect(html).toContain('mam-ore-gloss');
       expect(html).toContain('data-ore-fill="true"');
       expect(html).toContain('data-ore-text="true"');
+      expect(html).not.toContain('<img');
+      expect(html).not.toContain('<svg');
+      expect(html).not.toContain('★');
       expect(html).not.toContain('-translate-y-full');
       expect(html).not.toContain('-translate-x-1/2');
     });
@@ -2625,6 +2715,223 @@ describe('Tahap B HUD Modules', () => {
       expect(mainSource.indexOf('scene.waitUntilReady(')).toBeLessThan(stopIdx);
       expect(mainSource.indexOf('await waitForAnimationFrames')).toBeLessThan(stopIdx);
       expect(stopIdx).toBeLessThan(mainSource.indexOf('cgGameplayStart()'));
+    });
+
+    it('renders TacticalCommandHudUi Q/E command pills across combat modes and updates cooldowns live', () => {
+      const state = new GameState();
+      const snap = state.getTacticalCommandSnapshot(10_000);
+      const mineHtml = renderTacticalCommandBarHtml(snap, 'mine');
+      expect(mineHtml).toContain('data-tactical-cmd="focus_target"');
+      expect(mineHtml).toContain('data-tactical-cmd="burst_sync"');
+      expect(mineHtml).toContain('FOCUS TARGET');
+      expect(mineHtml).toContain('BURST SYNC');
+      expect(mineHtml).toContain('+85%');
+      expect(mineHtml).toContain('w-[54px]');
+      expect(mineHtml).toContain('font-mono');
+      expect(renderTacticalCommandBarHtml(snap, 'shop')).toBe('');
+
+      const focusBtn = {
+        disabled: false,
+        classList: { toggle: vi.fn() },
+      };
+      const burstBtn = {
+        disabled: false,
+        classList: { toggle: vi.fn() },
+      };
+      const focusBadge = { textContent: '', className: '' };
+      const burstBadge = { textContent: '', className: '' };
+      const fakeRoot = {
+        querySelector: (sel: string) => {
+          if (sel === '[data-tactical-cmd="focus_target"]') return focusBtn;
+          if (sel === '[data-tactical-cmd="burst_sync"]') return burstBtn;
+          if (sel === '[data-tactical-badge="focus_target"]') return focusBadge;
+          if (sel === '[data-tactical-badge="burst_sync"]') return burstBadge;
+          return null;
+        },
+      } as unknown as HTMLElement;
+
+      state.triggerFocusTarget(2, 10_000);
+      updateTacticalCommandBarDom(fakeRoot, state.getTacticalCommandSnapshot(11_000));
+      expect(focusBadge.textContent).toContain('5.0s');
+      expect(focusBadge.className).toContain('w-[54px]');
+      expect(focusBadge.className).toContain('font-mono');
+      expect(burstBadge.textContent).toBe('READY');
+      expect(burstBadge.className).toContain('w-[54px]');
+      expect(focusBtn.disabled).toBe(true);
+      expect(burstBtn.disabled).toBe(false);
+    });
+
+    it('renders AscensionModalUi, Commander Slot HUD card, Synergy pill, Forge Slot #4, and Endless Tower 81+ CTA', () => {
+      const state = new GameState();
+      state.unlockedWorlds.push('singularity');
+      state.miners['yukikage-twins'] = 2;
+      const ascUi = new AscensionModalUi(state, () => undefined, () => undefined);
+      expect(ascUi.renderModal()).toContain('Rebirth (+1 Coin)');
+
+      expect(state.performAscensionRebirth()).toBe(true);
+      expect(state.buyAscensionUpgrade('commander_slot')).toBe(true);
+      expect(state.setCommanderChibi('yukikage-twins')).toBe(true);
+
+      const cmdrHtml = renderCommanderHudCardHtml(state);
+      expect(cmdrHtml).toContain('COMMANDER');
+      expect(cmdrHtml).toContain('Yukikage Twins');
+      expect(cmdrHtml).toContain('data-action="open-ascension-commander"');
+
+      const synHtml = renderSynergyHudPillHtml(state);
+      expect(synHtml).toContain('data-action="open-ascension-synergy"');
+
+      const modalHtml = ascUi.renderModal();
+      expect(modalHtml).toContain('Ascension Sanctum');
+      expect(modalHtml).toContain('Reach World 12 (Singularity) to Rebirth');
+      expect(modalHtml).toContain('Overkill Splash');
+
+      // Unlock Relic Slot #4 and verify Forge renders 4 slots
+      state.ascensionCoins = 1;
+      expect(state.buyAscensionUpgrade('relic_slot_4')).toBe(true);
+      const forgeUi = new ForgeModalUi(state, () => undefined, () => undefined);
+      const forgeHtml = forgeUi.renderForgeModal();
+      expect(forgeHtml).toContain('Equipped Relics (0/4)');
+
+      // TowerUi shows Endless 81+ CTA after Floor 80 cleared
+      state.towerBestFloor = 80;
+      state.towerKeys = 2;
+      const towerUi = new TowerUi(state, () => undefined, () => undefined, () => undefined, () => undefined, () => undefined);
+      const towerHtml = towerUi.renderTowerHubModal();
+      expect(towerHtml).toContain('data-action="tower-start-endless"');
+    });
+
+    it('guards AudioManager SFX against suspended AudioContext and throttles rapid HUD badge recomputes', () => {
+      const origWin = globalThis.window;
+      let createdSources = 0;
+      let createdOsc = 0;
+      let disconnectedCount = 0;
+      const fakeGainNode = {
+        gain: {
+          value: 1,
+          setTargetAtTime: () => {},
+          setValueAtTime: () => {},
+          linearRampToValueAtTime: () => {},
+          exponentialRampToValueAtTime: () => {},
+        },
+        connect: () => {},
+        disconnect: () => {
+          disconnectedCount++;
+        },
+      };
+      const fakeCtx = {
+        state: 'suspended' as AudioContextState,
+        currentTime: 0,
+        sampleRate: 44100,
+        destination: {},
+        resume: async () => {},
+        createGain: () => ({ ...fakeGainNode }),
+        createBuffer: () => ({ getChannelData: () => new Float32Array(100) }),
+        createBiquadFilter: () => ({
+          type: 'bandpass',
+          frequency: { setValueAtTime: () => {} },
+          Q: { setValueAtTime: () => {} },
+          connect: () => {},
+          disconnect: () => {
+            disconnectedCount++;
+          },
+        }),
+        createBufferSource: () => {
+          createdSources++;
+          return {
+            buffer: null,
+            playbackRate: { value: 1 },
+            connect: () => {},
+            disconnect: () => {
+              disconnectedCount++;
+            },
+            start: () => {},
+            stop: () => {},
+            onended: null as null | (() => void),
+          };
+        },
+        createOscillator: () => {
+          createdOsc++;
+          return {
+            type: 'sine',
+            frequency: { setValueAtTime: () => {}, exponentialRampToValueAtTime: () => {} },
+            connect: () => {},
+            disconnect: () => {
+              disconnectedCount++;
+            },
+            start: () => {},
+            stop: () => {},
+            onended: null as null | (() => void),
+          };
+        },
+      };
+      (globalThis as unknown as { window: unknown }).window = {
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        AudioContext: function MockAudioCtx() {
+          return fakeCtx;
+        },
+      };
+      const origDoc = globalThis.document;
+      (globalThis as unknown as { document: unknown }).document = {
+        hidden: false,
+        addEventListener: () => {},
+      };
+      try {
+        const mgr = new AudioManager();
+        // Before user gesture (!unlocked) and while suspended, auto-hit & synth must not queue nodes
+        mgr.playOreHit(false);
+        mgr.playCrystalScaleNote(0);
+        expect(createdSources).toBe(0);
+        expect(createdOsc).toBe(0);
+
+        // Even after unlock() if browser keeps AudioContext suspended, no nodes should queue
+        mgr.unlock();
+        mgr.playCrystalScaleNote(0);
+        expect(createdOsc).toBe(0);
+
+        // Once AudioContext is running, synth creates node and cleans up onended
+        let capturedOsc: { onended: null | (() => void) } | null = null;
+        const origCreateOsc = fakeCtx.createOscillator;
+        fakeCtx.createOscillator = () => {
+          const o = origCreateOsc();
+          capturedOsc = o;
+          return o;
+        };
+        fakeCtx.state = 'running';
+        mgr.playCrystalScaleNote(1);
+        expect(createdOsc).toBe(1);
+        capturedOsc!.onended?.();
+        expect(disconnectedCount).toBeGreaterThanOrEqual(2);
+      } finally {
+        (globalThis as unknown as { window: unknown }).window = origWin;
+        (globalThis as unknown as { document: unknown }).document = origDoc;
+      }
+
+      // Badge recomputation throttle on rapid consecutive ore breaks
+      const state = new GameState();
+      const achSpy = vi.spyOn(state, 'getReadyAchievementCount');
+      const idxSpy = vi.spyOn(state, 'getReadyIndexRewardCount');
+      const makeFakeBadge = () =>
+        ({
+          textContent: '',
+          classList: { toggle: () => {} },
+        }) as unknown as HTMLElement;
+      const bBadge = makeFakeBadge();
+      const iBadge = makeFakeBadge();
+      const aBadge = makeFakeBadge();
+      const rootEl = {
+        querySelector: (sel: string) => {
+          if (sel === '[data-bounties-badge="true"]') return bBadge;
+          if (sel === '[data-index-badge="true"]') return iBadge;
+          if (sel === '[data-achievements-badge="true"]') return aBadge;
+          return null;
+        },
+      } as unknown as HTMLElement;
+      updateHudCurrencyAndBadges(rootEl, state);
+      updateHudCurrencyAndBadges(rootEl, state);
+      updateHudCurrencyAndBadges(rootEl, state);
+      expect(achSpy).toHaveBeenCalledTimes(1);
+      expect(idxSpy).toHaveBeenCalledTimes(1);
     });
   });
 });

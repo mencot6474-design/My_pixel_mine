@@ -10,7 +10,7 @@ import { assetUrl } from '../game/AssetUrl';
 import { GameState } from '../game/GameState';
 import { fmtInt, fmtShort } from '../game/NumberFormat';
 import { RELICS } from '../game/RelicData';
-import { enchantDiceIconHtml, hudIconHtml, pickaxeIconHtml } from './HudIcons';
+import { enchantDiceIconHtml, hudIconHtml, pickaxeIconHtml, stickerIconHtml } from './HudIcons';
 import { renderModalShell, TW_TAB_BTN } from './HudShared';
 
 type AchievementsTab = 'achievements' | 'stats';
@@ -67,12 +67,7 @@ export class AchievementsModalUi {
       case 'pickaxe':
         return pickaxeIconHtml('starwellcrown', 38);
       case 'crit':
-        return `
-          <svg class="w-9 h-9" viewBox="0 0 28 28" fill="none" aria-hidden="true">
-            <path d="M14 1.5L17.2 9.4L25.5 7.5L19.6 13.8L26.5 18.5L17.6 18.6L14 26.5L10.4 18.6L1.5 18.5L8.4 13.8L2.5 7.5L10.8 9.4L14 1.5Z" fill="#f59e0b" stroke="#fef08a" stroke-width="1.4" stroke-linejoin="round"/>
-            <path d="M14 5.5L16.1 11.1L21.8 11.4L17.1 14.9L18.8 20.5L14 17.2L9.2 20.5L10.9 14.9L6.2 11.4L11.9 11.1L14 5.5Z" fill="#fffbeb"/>
-          </svg>
-        `;
+        return stickerIconHtml('crit_star', 36, 'Crit');
       case 'overclock':
         return hudIconHtml('sparkle', 36, 'Overclock');
       case 'index':
@@ -186,7 +181,7 @@ export class AchievementsModalUi {
   public renderModal(): string {
     const claimedCount = this.state.claimedAchievements.size;
     const bonusPct = Math.round(this.state.getAchievementAllDmgBonus() * 100);
-    const trophySvg = `<svg class="w-5 h-5 text-[#14111d]" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 4H17V10C17 12.8 14.8 15 12 15C9.2 15 7 12.8 7 10V4Z" fill="#fde047" stroke="#14111d" stroke-width="2"/><path d="M7 6H4V8.5C4 10.2 5.3 11.5 7 11.5M17 6H20V8.5C20 10.2 18.7 11.5 17 11.5M12 15V19M8.5 19H15.5" stroke="#14111d" stroke-width="2" stroke-linecap="round"/></svg>`;
+    const trophySvg = stickerIconHtml('trophy_gold', 22, 'Achievements');
 
     return renderModalShell({
       title: 'Achievements',

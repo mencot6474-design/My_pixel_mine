@@ -174,7 +174,8 @@ export function canCraftRelicDomain(ctx: ResearchRelicsContext, relicId: string)
 export function craftRelicDomain(
   ctx: ResearchRelicsContext,
   relicId: string,
-  emit: () => void
+  emit: () => void,
+  maxEquippedRelics = MAX_EQUIPPED_RELICS
 ): boolean {
   const def = getRelicById(relicId);
   if (!def || !canCraftRelicDomain(ctx, relicId)) return false;
@@ -199,7 +200,7 @@ export function craftRelicDomain(
     }
   }
   ctx.craftedRelics.add(relicId);
-  if (ctx.equippedRelics.length < MAX_EQUIPPED_RELICS && !ctx.equippedRelics.includes(relicId)) {
+  if (ctx.equippedRelics.length < maxEquippedRelics && !ctx.equippedRelics.includes(relicId)) {
     ctx.equippedRelics.push(relicId);
   }
   emit();
@@ -209,7 +210,8 @@ export function craftRelicDomain(
 export function toggleEquipRelicDomain(
   ctx: ResearchRelicsContext,
   relicId: string,
-  emit: () => void
+  emit: () => void,
+  maxEquippedRelics = MAX_EQUIPPED_RELICS
 ): 'equipped' | 'unequipped' | 'full' | 'not-crafted' {
   if (!ctx.craftedRelics.has(relicId)) return 'not-crafted';
   const idx = ctx.equippedRelics.indexOf(relicId);
@@ -218,7 +220,7 @@ export function toggleEquipRelicDomain(
     emit();
     return 'unequipped';
   }
-  if (ctx.equippedRelics.length >= MAX_EQUIPPED_RELICS) return 'full';
+  if (ctx.equippedRelics.length >= maxEquippedRelics) return 'full';
   ctx.equippedRelics.push(relicId);
   emit();
   return 'equipped';

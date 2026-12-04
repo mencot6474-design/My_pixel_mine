@@ -248,10 +248,9 @@ export class AudioManager {
     key: SfxKey,
     opts?: { volume?: number; pitchMin?: number; pitchMax?: number; cooldownMs?: number; bucket?: string }
   ): void {
-    if (typeof window === 'undefined' || this.isEffectivelyMuted()) return;
-    if (!this.unlocked) this.unlock();
+    if (typeof window === 'undefined' || !this.unlocked || this.isEffectivelyMuted()) return;
     const ctx = this.ensureContext();
-    if (!ctx || !this.sfxGain) return;
+    if (!ctx || !this.sfxGain || ctx.state !== 'running') return;
 
     const nowMs = performance.now();
     const bucket = opts?.bucket ?? key;
@@ -261,7 +260,7 @@ export class AudioManager {
     this.lastPlayedAt.set(bucket, nowMs);
 
     const playFromBuf = (buf: AudioBuffer) => {
-      if (this.isEffectivelyMuted()) return;
+      if (this.isEffectivelyMuted() || ctx.state !== 'running') return;
       const src = ctx.createBufferSource();
       src.buffer = buf;
       const minRate = opts?.pitchMin ?? 0.97;
@@ -271,6 +270,14 @@ export class AudioManager {
       gain.gain.value = opts?.volume ?? 1;
       src.connect(gain);
       gain.connect(this.sfxGain!);
+      src.onended = () => {
+        try {
+          src.disconnect();
+          gain.disconnect();
+        } catch {
+          // ignore already disconnected nodes
+        }
+      };
       src.start();
     };
 
@@ -402,10 +409,9 @@ export class AudioManager {
   }
 
   private prepareSynthCtx(cooldownMs: number, bucket: string): { ctx: AudioContext; gain: GainNode } | null {
-    if (typeof window === 'undefined' || this.isEffectivelyMuted()) return null;
-    if (!this.unlocked) this.unlock();
+    if (typeof window === 'undefined' || !this.unlocked || this.isEffectivelyMuted()) return null;
     const ctx = this.ensureContext();
-    if (!ctx || !this.sfxGain) return null;
+    if (!ctx || !this.sfxGain || ctx.state !== 'running') return null;
 
     const nowMs = performance.now();
     const prev = this.lastPlayedAt.get(bucket) ?? 0;
@@ -458,6 +464,14 @@ export class AudioManager {
 
     osc.connect(env);
     env.connect(dest);
+    osc.onended = () => {
+      try {
+        osc.disconnect();
+        env.disconnect();
+      } catch {
+        // ignore already disconnected nodes
+      }
+    };
     osc.start(startTime);
     osc.stop(endTime + 0.01);
   }
@@ -484,6 +498,15 @@ export class AudioManager {
     src.connect(filter);
     filter.connect(env);
     env.connect(dest);
+    src.onended = () => {
+      try {
+        src.disconnect();
+        filter.disconnect();
+        env.disconnect();
+      } catch {
+        // ignore already disconnected nodes
+      }
+    };
     src.start(startTime);
     src.stop(endTime + 0.01);
   }

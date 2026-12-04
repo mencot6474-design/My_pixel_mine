@@ -609,6 +609,9 @@ export class ShopAltarStage2D {
     }
   }
 
+  /** Retained for stage focus contract; Shop Plaza relies on the Sell sign arrow instead of pulsing canvas rings. */
+  public setTutorialSellHighlight(_active: boolean): void {}
+
   public getShopAnchors(worldToScreen: (wx: number, wy: number) => { x: number; y: number }): ShopStationAnchor[] {
     return this.stations.map((st) => {
       const p = worldToScreen(st.x, st.signY);

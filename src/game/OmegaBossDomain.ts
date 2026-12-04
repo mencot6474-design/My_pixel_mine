@@ -1,5 +1,6 @@
 import { STAGE_PEDESTAL_COUNT } from './WorldPalettes';
 import { CHIBI_MAX_STARS } from './GameData';
+import type { TacticalCombatModifiers } from './TacticalCommandDomain';
 import {
   getOmegaBossById,
   getOmegaTierDef,
@@ -177,7 +178,8 @@ export function applyOmegaSquadStrikeDomain(
   ctx: Pick<OmegaBossContext, 'omegaBattle' | 'getPlotUnitStats'>,
   slotIndex: number,
   attackIntervalSec = 0.85,
-  rng: () => number = Math.random
+  rng: () => number = Math.random,
+  tacticalMods?: TacticalCombatModifiers
 ): OmegaStrikeResult {
   const battle = ctx.omegaBattle;
   if (!battle) {
@@ -188,13 +190,13 @@ export function applyOmegaSquadStrikeDomain(
     return { dmgDealt: 0, isCrit: false, newTier: battle.currentTier, tierUp: false };
   }
 
-  const critChance = Math.min(0.95, st.critChance ?? 0.22);
+  const critChance = Math.min(0.95, (st.critChance ?? 0.22) + (tacticalMods?.critChanceBonus ?? 0));
   const isCrit = rng() < critChance;
-  const critMult = isCrit ? (st.critMult ?? 1.85) : 1.0;
+  const critMult = isCrit ? (st.critMult ?? 1.85) + (tacticalMods?.critDmgBonus ?? 0) : 1.0;
 
   const dmgDealt = Math.max(
     1,
-    Math.round(st.dmg * Math.max(0.05, attackIntervalSec) * critMult)
+    Math.round(st.dmg * Math.max(0.05, attackIntervalSec) * (tacticalMods?.dmgMult ?? 1) * critMult)
   );
   const { newTier, tierUp } = addOmegaBattleDamage(battle, dmgDealt);
   return { dmgDealt, isCrit, newTier, tierUp };

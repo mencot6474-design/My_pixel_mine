@@ -1,3 +1,4 @@
+import type { TacticalCombatModifiers } from './TacticalCommandDomain';
 import { STAGE_PEDESTAL_COUNT } from './WorldPalettes';
 import { getEnchantById } from './GameData';
 import type { PlotUnitState } from './GameStateSave';
@@ -44,6 +45,7 @@ export interface TowerRunContext {
   enchantDice: number;
   plotUnits: (PlotUnitState | null)[];
   towerBestFloor: number;
+  towerBestEndlessFloor?: number;
   towerKeys: number;
   towerLastKeyRegenAt: number;
   towerClaimedMilestones: number[];
@@ -123,7 +125,7 @@ export function getTowerNextKeyRegenSecDomain(
 
 export function getTowerUnitEffectiveDpsDomain(ctx: TowerRunContext, slotIndex: number): number {
   const floor = ctx.towerRun?.floor ?? 1;
-  const def = getTowerFloorDef(floor);
+  const def = getTowerFloorDef(floor, Boolean(ctx.towerRun?.isEndless));
   const unit = ctx.plotUnits[slotIndex];
   const st = ctx.getPlotUnitStats(slotIndex);
   if (!unit || !st) return 0;
@@ -168,10 +170,13 @@ function setupTowerWave(
   rng: () => number = Math.random
 ): void {
   if (!ctx.towerRun) return;
-  const floorDef = getTowerFloorDef(floor);
-  const waveDef = getTowerWaveDef(floor, wave);
+  const allowEndless = Boolean(ctx.towerRun.isEndless);
+  const floorDef = getTowerFloorDef(floor, allowEndless);
+  const waveDef = getTowerWaveDef(floor, wave, allowEndless);
   const maxTime = Math.max(10, waveDef.durationSec + getTowerExtraTimerSec(ctx));
-  const waveOres = waveDef.isBoss ? [] : rollTowerWaveOres(floorDef.floor, waveDef.wave, floorDef.anomaly, rng);
+  const waveOres = waveDef.isBoss
+    ? []
+    : rollTowerWaveOres(floorDef.floor, waveDef.wave, floorDef.anomaly, rng, allowEndless);
   const totalHp = waveDef.isBoss
     ? waveDef.bossHp
     : waveOres.reduce((sum, ore) => sum + ore.hp, 0);
@@ -214,6 +219,7 @@ export function startTowerRunDomain(
     wave: 1,
     maxWaves: TOWER_WAVES_PER_FLOOR,
     isBossWave: false,
+    isEndless: false,
     waveOres: [],
     hp: 0,
     maxHp: 0,
@@ -235,6 +241,51 @@ export function startTowerRunDomain(
   return true;
 }
 
+/** Launches Endless Tower starting at Floor 81 once Floor 80 has been cleared. */
+export function startTowerEndlessRunDomain(
+  ctx: TowerRunContext,
+  now = Date.now(),
+  rng: () => number = Math.random,
+  hooks: { save?: () => void; emit?: () => void } = {}
+): boolean {
+  if (ctx.towerBestFloor < TOWER_MAX_FLOOR) return false;
+  syncTowerKeysDomain(ctx, now, hooks.save);
+  if (ctx.towerKeys <= 0) return false;
+  const startFloor = TOWER_MAX_FLOOR + 1;
+  if (ctx.towerKeys === TOWER_MAX_KEYS) {
+    ctx.towerLastKeyRegenAt = now;
+  }
+  ctx.towerKeys -= 1;
+  ctx.towerRunMeta.startFloor = startFloor;
+  ctx.towerRunMeta.newRecord = false;
+  ctx.towerLastSummary = null;
+  ctx.towerRun = {
+    floor: startFloor,
+    wave: 1,
+    maxWaves: TOWER_WAVES_PER_FLOOR,
+    isBossWave: false,
+    isEndless: true,
+    waveOres: [],
+    hp: 0,
+    maxHp: 0,
+    timeLeft: 24,
+    maxTime: 24,
+    gemsEarned: 0,
+    diceEarned: 0,
+    coinsEarned: 0,
+    twinsEarned: [],
+    floorsCleared: 0,
+    wavesCleared: 0,
+    blessings: [],
+    pendingBlessings: null,
+    bossExposeLeft: 0,
+    freeBlessingRerolls: 1,
+  };
+  setupTowerWave(ctx, startFloor, 1, rng);
+  hooks.emit?.();
+  return true;
+}
+
 function completeCurrentTowerWaveOrFloor(
   ctx: TowerRunContext,
   rng: () => number,
@@ -243,8 +294,9 @@ function completeCurrentTowerWaveOrFloor(
   const run = ctx.towerRun!;
   const currentFloor = run.floor;
   const currentWave = run.wave;
-  const floorDef = getTowerFloorDef(currentFloor);
-  const waveDef = getTowerWaveDef(currentFloor, currentWave);
+  const isEndless = Boolean(run.isEndless);
+  const floorDef = getTowerFloorDef(currentFloor, isEndless);
+  const waveDef = getTowerWaveDef(currentFloor, currentWave, isEndless);
   const bSummary = summarizeTowerBlessings(run.blessings);
   const streakMult = getTowerStreakGemMult(run.floorsCleared);
   const globalGemPct = getGlobalGemGainBonus(Math.max(ctx.towerBestFloor, currentFloor));
@@ -295,7 +347,12 @@ function completeCurrentTowerWaveOrFloor(
   run.gemsEarned += gemsAwarded;
   run.floorsCleared += 1;
 
-  if (currentFloor > ctx.towerBestFloor) {
+  if (isEndless) {
+    if (currentFloor > (ctx.towerBestEndlessFloor ?? 0)) {
+      ctx.towerBestEndlessFloor = currentFloor;
+      ctx.towerRunMeta.newRecord = true;
+    }
+  } else if (currentFloor > ctx.towerBestFloor) {
     ctx.towerBestFloor = currentFloor;
     ctx.towerRunMeta.newRecord = true;
   }
@@ -319,7 +376,7 @@ function completeCurrentTowerWaveOrFloor(
   run.hp = 0;
   run.bossExposeLeft = 0;
 
-  if (currentFloor >= TOWER_MAX_FLOOR) {
+  if (!isEndless && currentFloor >= TOWER_MAX_FLOOR) {
     finishTowerRunDomain(ctx, 'victory', emit);
     return {
       waveCleared: true,
@@ -522,7 +579,8 @@ export function applyTowerTargetDamageDomain(
   targetOreIndex: number | null,
   rawDmg: number,
   rng: () => number = Math.random,
-  emit: () => void = () => {}
+  emit: () => void = () => {},
+  tacticalMods?: TacticalCombatModifiers
 ): TowerTargetDamageResult {
   const emptyRes: TowerTargetDamageResult = {
     dmgDealt: 0,
@@ -542,11 +600,15 @@ export function applyTowerTargetDamageDomain(
   if (!run || run.pendingBlessings || rawDmg <= 0) return emptyRes;
 
   const bSummary = summarizeTowerBlessings(run.blessings);
-  let effectiveDmg = Math.max(1, Math.round(rawDmg));
+  const tacDmgMult = tacticalMods?.dmgMult ?? 1;
+  const tacCritChance = tacticalMods?.critChanceBonus ?? 0;
+  const tacCritDmg = tacticalMods?.critDmgBonus ?? 0;
+  let effectiveDmg = Math.max(1, Math.round(rawDmg * tacDmgMult));
   let isCrit = false;
-  if (bSummary.critChanceBonus > 0 && rng() < Math.min(0.75, bSummary.critChanceBonus)) {
+  const totalCritChance = Math.min(0.85, bSummary.critChanceBonus + tacCritChance);
+  if (totalCritChance > 0 && rng() < totalCritChance) {
     isCrit = true;
-    effectiveDmg = Math.max(1, Math.round(effectiveDmg * (1.75 + bSummary.critDmgBonus)));
+    effectiveDmg = Math.max(1, Math.round(effectiveDmg * (1.75 + bSummary.critDmgBonus + tacCritDmg)));
   }
   if (bSummary.extraStrikeChance > 0 && rng() < Math.min(0.75, bSummary.extraStrikeChance)) {
     effectiveDmg += Math.max(1, Math.round(effectiveDmg * bSummary.extraStrikePct));

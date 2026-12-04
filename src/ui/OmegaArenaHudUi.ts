@@ -13,6 +13,7 @@ import {
 import { getChibiById } from '../game/ChibiCatalog';
 import { bossKeyIconHtml, enchantDiceIconHtml, hudIconHtml, omegaCrestIconHtml } from './HudIcons';
 import { TW_CLOSE_BTN } from './HudShared';
+import { renderTacticalCommandBarHtml } from './TacticalCommandHudUi';
 
 export class OmegaArenaHudUi {
   constructor(
@@ -115,7 +116,8 @@ export class OmegaArenaHudUi {
           <div class="w-[74px] shrink-0 hidden sm:block"></div>
         </div>
 
-        <div class="flex justify-center pb-1">
+        <div class="flex flex-col items-center gap-1.5 pb-1">
+          ${renderTacticalCommandBarHtml(this.state.getTacticalCommandSnapshot(), 'omega')}
           <div class="px-3.5 py-1 rounded-full border-2 border-[#14111d] bg-[#14111d]/85 text-[#fef3c7] text-[11px] font-black tracking-wide">
             CHIBI SQUAD AUTO-BATTLE • CLIMB TIER 1–5 IN ${OMEGA_BATTLE_DURATION_SEC}s!
           </div>

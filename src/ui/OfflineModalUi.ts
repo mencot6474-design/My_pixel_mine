@@ -6,10 +6,7 @@ import { CG_ADS_ENABLED, cgRequestRewardedAd } from '../sdk/crazygames';
 import { hudIconHtml } from './HudIcons';
 import { renderModalShell } from './HudShared';
 
-const CLOCK_ICON_SVG = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true">
-  <circle cx="12" cy="12" r="9" fill="#ffffff" stroke="#14111d" stroke-width="2"/>
-  <path d="M12 7v5l3.2 2" stroke="#ea580c" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-</svg>`;
+const CLOCK_ICON_SVG = hudIconHtml('hourglass', 20, 'Offline');
 
 export class OfflineModalUi {
   private claimingAd = false;

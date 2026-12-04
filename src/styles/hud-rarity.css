@@ -586,6 +586,15 @@
     flex-shrink: 0;
   }
 
+  /* Floating plot badges over the WebGL canvas: keep static visuals without per-frame CSS repaints */
+  #plotOverlayLayer .mam-rarity-badge,
+  #plotOverlayLayer .mam-rarity-badge::before,
+  #plotOverlayLayer .mam-rarity-glint::after,
+  #plotOverlayLayer .mam-rarity-label,
+  #plotOverlayLayer .mam-rarity-spark {
+    animation: none !important;
+  }
+
   /* Low graphics preset & coarse touch devices: disable GPU drop-shadows over WebGL canvas while keeping tier badge animations active */
   @media (pointer: coarse) {
     .mam-tut-portrait-img,
@@ -634,6 +643,7 @@
   }
 
   body.mam-quality-low #oreBarLayer .mam-outline-sm,
+  body.mam-quality-low #oreBarLayer .mam-ore-hp-text,
   body.mam-quality-low #dmgPopupLayer .mam-outline {
     text-shadow: 0 1px 0 #000 !important;
   }

@@ -41,6 +41,16 @@ export interface OreHpScreen {
   isMeteor?: boolean;
   meteorWeatherId?: WeatherId;
   pitEventKind?: PitEventKind;
+  focused?: boolean;
+}
+
+export interface TacticalStageState {
+  focusActive: boolean;
+  burstActive: boolean;
+  focusedNodeId: number | null;
+  focusMineDmgMult: number;
+  burstCritChanceBonus: number;
+  burstCritDmgBonus: number;
 }
 
 export interface SweetSpotScreen {
@@ -127,6 +137,8 @@ export interface TowerShieldHitInfo {
   remainingSec: number;
 }
 
+export type TutorialFocusTarget = 'none' | 'pit' | 'plot0' | 'chest' | 'sell-shop';
+
 export interface MineSceneCallbacks {
   onOreBroken?: (
     variantKey: OreVariantKey,
@@ -148,9 +160,11 @@ export interface MineSceneCallbacks {
   ) => void;
   onChestClick?: () => void;
   onRiftGateClick?: () => void;
+  onOreNodeClick?: (nodeId: number, pitEventKind?: PitEventKind) => void;
   onPedestalClick?: (slotIndex: number) => void;
   onPlotAnchors?: (anchors: PlotAnchorScreen[]) => void;
   onChestAnchor?: (anchor: { x: number; y: number; visible: boolean }) => void;
+  onPitAnchor?: (anchor: { x: number; y: number; visible: boolean }) => void;
   onOreBars?: (bars: OreHpScreen[]) => void;
   onShopStationClick?: (station: ShopStationId) => void;
   onShopAnchors?: (anchors: ShopStationAnchor[]) => void;
@@ -199,7 +213,7 @@ export interface IMineStage {
     respawnSpeedMult: number
   ): void;
   setRespawnSpeedMult(mult: number): void;
-  spawnPitEvent(kind: PitEventKind): boolean;
+  spawnPitEvent(kind: PitEventKind, keepExisting?: boolean): boolean;
   clearPitEvent(): void;
   setTowerVisual(
     isBoss: boolean,
@@ -245,6 +259,7 @@ export interface IMineStage {
   setTutorialPitZoom(zoomed: boolean): void;
   setTutorialChestZoom(zoomed: boolean): void;
   setTutorialSellShopZoom(zoomed: boolean): void;
+  setTutorialFocusTarget?(target: TutorialFocusTarget): void;
   syncPlotUnitStats(
     slotIndex: number,
     dmg: number,
@@ -258,6 +273,8 @@ export interface IMineStage {
   setPlotChibi(slotIndex: number, chibiId: string | null): void;
   getPlotChibi(slotIndex: number): ChibiDef | null;
   setOverclockActive(active: boolean, tier?: 0 | OverclockTier): void;
+  setTacticalState?(state: TacticalStageState): void;
+  setAscensionPerks?(opts: { overkillSplash: boolean; dualPitEvent: boolean }): void;
   setGraphicsQuality(quality: GraphicsQuality): void;
   setModalBackdropThrottled(throttled: boolean): void;
   setAdPaused(paused: boolean): void;
