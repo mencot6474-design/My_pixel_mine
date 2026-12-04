@@ -1,4 +1,4 @@
-import { getChibiById } from '../game3d/ChibiCatalog';
+import { getChibiById } from './ChibiCatalog';
 
 export type OmegaBossId = 'crimson-ronin' | 'obsidian-sovereign' | 'abyssal-leviathan';
 

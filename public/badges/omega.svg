@@ -34,13 +34,15 @@
       <stop offset="68%" stop-color="#1e293b"/>
       <stop offset="100%" stop-color="#090d16"/>
     </linearGradient>
-    <linearGradient id="omegaTextGrad" x1="0%" y1="0%" x2="100%" y2="0%" gradientUnits="objectBoundingBox">
+    <linearGradient id="omegaTextGrad" x1="-100%" y1="0%" x2="100%" y2="0%" gradientUnits="objectBoundingBox">
       <stop offset="0%" stop-color="#fb7185"/>
       <stop offset="22%" stop-color="#ffffff"/>
       <stop offset="40%" stop-color="#fde047"/>
       <stop offset="58%" stop-color="#f87171"/>
       <stop offset="78%" stop-color="#e2e8f0"/>
       <stop offset="100%" stop-color="#fde047"/>
+      <animate attributeName="x1" values="-100%;0%" dur="2.0s" repeatCount="indefinite"/>
+      <animate attributeName="x2" values="100%;200%" dur="2.0s" repeatCount="indefinite"/>
     </linearGradient>
     <linearGradient id="omegaGlint" x1="0%" y1="0%" x2="100%" y2="0%">
       <stop offset="0%" stop-color="#ffffff" stop-opacity="0"/>
@@ -50,6 +52,23 @@
     <clipPath id="omegaClip">
       <path d="M 186 226 L 228 174 L 348 168 L 400 154 L 452 168 L 572 174 L 614 226 L 572 278 L 452 284 L 400 298 L 348 284 L 228 278 Z"/>
     </clipPath>
+    <style>
+      @keyframes wingL { 0%,100% { transform: rotate(0deg); } 50% { transform: rotate(2.6deg); } }
+      @keyframes wingR { 0%,100% { transform: rotate(0deg); } 50% { transform: rotate(-2.6deg); } }
+      @keyframes haloSpin { 0%,100% { transform: translateY(0px); opacity: 0.94; } 50% { transform: translateY(-4px); opacity: 1; } }
+      @keyframes glintMove { 0%,45% { transform: translateX(-340px) skewX(-24deg); } 100% { transform: translateX(520px) skewX(-24deg); } }
+      @keyframes sparkTwinkle { 0%,100% { transform: scale(0.65) rotate(0deg); opacity: 0.45; } 50% { transform: scale(1.25) rotate(22deg); opacity: 1; } }
+      .wing-l { transform-origin: 225px 226px; animation: wingL 2.2s ease-in-out infinite; }
+      .wing-r { transform-origin: 575px 226px; animation: wingR 2.2s ease-in-out infinite; }
+      .halo { animation: haloSpin 2.1s ease-in-out infinite; }
+      .glint-bar { animation: glintMove 2.6s ease-in-out infinite; }
+      .spark-l { transform-origin: 150px 114px; animation: sparkTwinkle 1.8s ease-in-out infinite; }
+      .spark-r { transform-origin: 650px 114px; animation: sparkTwinkle 1.8s ease-in-out 0.9s infinite; }
+      .spark-tl { transform-origin: 258px 72px; animation: sparkTwinkle 2.1s ease-in-out 0.45s infinite; }
+      .spark-tr { transform-origin: 542px 72px; animation: sparkTwinkle 2.1s ease-in-out 1.35s infinite; }
+      .spark-bl { transform-origin: 126px 274px; animation: sparkTwinkle 1.9s ease-in-out 0.65s infinite; }
+      .spark-br { transform-origin: 674px 274px; animation: sparkTwinkle 1.9s ease-in-out 1.55s infinite; }
+    </style>
   </defs>
 
   <!-- Spiked Iron-Gold Omega Halo -->

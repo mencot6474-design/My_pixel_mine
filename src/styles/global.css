@@ -3,7 +3,8 @@
 @layer base {
   html,
   body,
-  #threeRoot {
+  #stageRoot {
+    position: relative;
     margin: 0;
     padding: 0;
     width: 100%;
@@ -15,7 +16,22 @@
     cursor: auto;
   }
 
-  #threeRoot canvas.mam-mining-cursor {
+  .mam-stage-backdrop {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 1280px;
+    height: 720px;
+    max-width: none;
+    max-height: none;
+    pointer-events: none;
+    user-select: none;
+    transform-origin: 0 0;
+    z-index: 0;
+    will-change: transform;
+  }
+
+  #stageRoot canvas.mam-mining-cursor {
     cursor: pointer;
   }
 
@@ -228,7 +244,9 @@
     font-family: 'Rubik', 'Fredoka', sans-serif;
   }
 
-  #threeRoot canvas {
+  #stageRoot canvas {
+    position: relative;
+    z-index: 1;
     display: block;
     width: 100%;
     height: 100%;

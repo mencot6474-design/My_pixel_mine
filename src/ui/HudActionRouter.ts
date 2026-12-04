@@ -1,8 +1,7 @@
 import { audio } from '../audio/AudioManager';
-import { getChibiById } from '../game3d/ChibiCatalog';
+import { getChibiById } from '../game/ChibiCatalog';
 import type { OverclockTier } from '../game/OverclockDomain';
-import type { SceneMode } from '../game3d/MineScene3D';
-import { gameSettings } from '../game/GameSettings';
+import type { SceneMode } from '../game/StageContract';
 import type { GameState } from '../game/GameState';
 import { fmtInt, fmtMoney } from '../game/NumberFormat';
 import type { WeatherId } from '../game/WeatherData';
@@ -13,7 +12,6 @@ import type { ChestModalUi } from './ChestModalUi';
 import type { DailyLoginModalUi } from './DailyLoginModalUi';
 import type { ForgeModalUi } from './ForgeModalUi';
 import type { FusionHudUi } from './FusionHudUi';
-import type { FeverEncoreHudInfo } from './HudChromeRenderer';
 import {
   formatCountdownTimer,
   type ModalKind,
@@ -105,8 +103,7 @@ export interface HudFastTickContext {
   syncFeverScreenFx: (
     active: boolean,
     triggerBurst: boolean,
-    tier: 0 | OverclockTier,
-    encore?: FeverEncoreHudInfo
+    tier: 0 | OverclockTier
   ) => void;
   syncTowerSceneVisual: () => void;
   setSceneMode: (mode: SceneMode) => void;
@@ -166,12 +163,6 @@ export function buildHudCoordinatorActions(ctx: HudActionRouterContext): Record<
   return {
     'open-index': () => ctx.toggleModal('index'),
     'open-settings': () => ctx.toggleModal('settings'),
-    'toggle-camera-lock': () => {
-      const next = gameSettings.update({ cameraLocked: !gameSettings.get().cameraLocked });
-      audio.playSfx('ui-tab');
-      ctx.pushToast(next.cameraLocked ? 'Camera Locked (Zoom Only)' : 'Camera Unlocked');
-      ctx.render();
-    },
     'open-bounties': () => ctx.toggleModal('bounties'),
     'open-achievements': () => ctx.toggleModal('achievements'),
     'open-daily-login': () => ctx.toggleModal('daily-login'),
@@ -353,32 +344,25 @@ export function stepHudFastTick(ctx: HudFastTickContext): void {
   const ocSnap = ctx.state.getOverclockSnapshot();
   const ocActive = ocSnap.active;
   const ocTier = ocSnap.tier;
-  const encoreInfo: FeverEncoreHudInfo = {
-    remaining: ocSnap.encoreRemaining,
-    completed: ocSnap.encoreCompleted,
-    total: ocSnap.encoreTotal,
-  };
   if (ocActive !== ctx.lastOverclockActive || ocTier !== ctx.lastOverclockTier) {
     const prevTier = ctx.lastOverclockTier;
     ctx.setLastOverclockActive(ocActive);
     ctx.setLastOverclockTier(ocTier);
     ctx.onOverclockChange?.(ocActive, ocTier);
     const tierUp = ocActive && ocTier > prevTier;
-    ctx.syncFeverScreenFx(ocActive, tierUp, ocTier, encoreInfo);
+    ctx.syncFeverScreenFx(ocActive, tierUp, ocTier);
     if (tierUp && ctx.sceneMode === 'mine') {
       audio.playSfx('rare-fanfare', { volume: ocTier >= 2 ? 0.72 : 0.65 });
       audio.playCrystalChord('fever');
       const orePct = Math.round((ocSnap.dropMult - 1) * 100);
       if (ocTier === 3) {
-        ctx.pushToast(`⚡ HYPER ENCORE LV.3! 5x Squad Ult • ${ocSnap.chibiDmgMult}x DMG • ${ocSnap.tapMult}x Tap • +${orePct}% Ore!`);
+        ctx.pushToast(`⚡ HYPER FEVER LV.3! ${ocSnap.chibiDmgMult}x Chibi DMG • +${orePct}% Ore!`);
       } else if (ocTier === 2) {
-        ctx.pushToast(`⚡ SUPER FEVER LV.2! ${ocSnap.chibiDmgMult}x DMG • ${ocSnap.tapMult}x Tap • +${orePct}% Ore!`);
+        ctx.pushToast(`⚡ SUPER FEVER LV.2! ${ocSnap.chibiDmgMult}x Chibi DMG • +${orePct}% Ore!`);
       } else {
-        ctx.pushToast('⚡ OVERCLOCK ACTIVE! 2x DMG • 2x Tap • +50% Ore!');
+        ctx.pushToast(`⚡ OVERCLOCK ACTIVE! ${ocSnap.chibiDmgMult}x Chibi DMG • +${orePct}% Ore!`);
       }
     }
-  } else if (ocActive && ocTier === 3 && ocSnap.encoreTotal > 0) {
-    ctx.syncFeverScreenFx(true, false, 3, encoreInfo);
   }
   if (ctx.sceneMode === 'mine') {
     ctx.weatherDpsUi.syncOverclockWidget(ctx.root);

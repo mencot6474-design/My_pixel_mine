@@ -1,5 +1,5 @@
 import { audio } from '../audio/AudioManager';
-import { getChibiById } from '../game3d/ChibiCatalog';
+import { getChibiById } from '../game/ChibiCatalog';
 import { GameState } from '../game/GameState';
 import { fmtShort } from '../game/NumberFormat';
 import { getPremiumShopItemByChibiId, PREMIUM_SHOP_ITEMS } from '../game/PremiumShopData';

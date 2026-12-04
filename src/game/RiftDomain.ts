@@ -1,4 +1,4 @@
-import { STAGE_PEDESTAL_COUNT } from '../game3d/MineWorldPalette';
+import { STAGE_PEDESTAL_COUNT } from './WorldPalettes';
 import {
   ANOMALY_CHIBI_DEFS,
   type AnomalyChibiId,
@@ -273,7 +273,7 @@ export function applyRiftSquadStrikeDomain(
   ctx: Pick<RiftDomainContext, 'riftBattle' | 'getPlotUnitStats'>,
   slotIndex: number,
   attackInterval: number,
-  isUltimate = false,
+  _isUltimate = false,
   rng: () => number = Math.random
 ): { dmgDealt: number; isCrit: boolean; newTier: number; tierUp: boolean } {
   const battle = ctx.riftBattle;
@@ -284,7 +284,7 @@ export function applyRiftSquadStrikeDomain(
   }
 
   const surgeMult = battle.anomalyId === 'overclock-surge' ? 1.3 : 1;
-  const echoMult = isUltimate && battle.anomalyId === 'mirror-echo' ? 1.35 : 1;
+  const echoMult = battle.anomalyId === 'mirror-echo' ? 1.35 : 1;
   const critBonus = battle.anomalyId === 'hyper-crit' ? 0.25 : 0;
   const critChance = Math.min(0.95, st.critChance + critBonus);
   const isCrit = rng() < critChance;
@@ -294,28 +294,6 @@ export function applyRiftSquadStrikeDomain(
     1,
     Math.round(st.dmg * Math.max(0.05, attackInterval) * surgeMult * echoMult * critMult)
   );
-  const { newTier, tierUp } = addBattleDamage(battle, dmgDealt);
-  return { dmgDealt, isCrit, newTier, tierUp };
-}
-
-/** Applies a player manual tap hit against the Rift Boss. */
-export function applyRiftTapDamageDomain(
-  ctx: Pick<RiftDomainContext, 'riftBattle'>,
-  baseTapDmg: number,
-  baseCritChance = 0.15,
-  baseCritMult = 2.5,
-  rng: () => number = Math.random
-): { dmgDealt: number; isCrit: boolean; newTier: number; tierUp: boolean } {
-  const battle = ctx.riftBattle;
-  if (!battle || baseTapDmg <= 0) {
-    return { dmgDealt: 0, isCrit: false, newTier: battle?.currentTier ?? 0, tierUp: false };
-  }
-  const critBonus = battle.anomalyId === 'hyper-crit' ? 0.25 : 0;
-  const critChance = Math.min(0.95, baseCritChance + critBonus);
-  const isCrit = rng() < critChance;
-  const critMult = isCrit ? baseCritMult * (battle.anomalyId === 'hyper-crit' ? 1.5 : 1) : 1;
-  const dmgDealt = Math.max(1, Math.round(baseTapDmg * critMult));
-  battle.tapCount += 1;
   const { newTier, tierUp } = addBattleDamage(battle, dmgDealt);
   return { dmgDealt, isCrit, newTier, tierUp };
 }

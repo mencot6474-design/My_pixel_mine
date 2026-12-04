@@ -317,4 +317,98 @@
     white-space: nowrap;
     flex-shrink: 0;
   }
+
+  /* ═══ MINE PIT ORE, VEIN & METEOR HP BARS ═══ */
+  .mam-ore-plaque {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 2px solid #14111d;
+    background: #14111d;
+    color: #fff8e7;
+    box-shadow: 0 2px 0 #14111d, 0 0 12px var(--mam-ore-glow, rgba(56, 189, 248, 0.35));
+    white-space: nowrap;
+  }
+
+  .mam-ore-plaque.is-meteor {
+    padding: 3px 9px 3px 4px;
+    border-radius: 12px;
+    background: linear-gradient(180deg, #211b36 0%, #14111d 100%);
+    box-shadow: 0 3px 0 #090710, 0 0 16px var(--mam-ore-glow, rgba(250, 204, 21, 0.45));
+  }
+
+  .mam-ore-track {
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 2px solid #14111d;
+    background: linear-gradient(180deg, #0b1120 0%, #1e293b 100%);
+    box-shadow: 0 2px 0 #14111d;
+  }
+
+  .mam-ore-track.is-vein-variant {
+    box-shadow: 0 0 10px rgba(16, 185, 129, 0.48), 0 2px 0 #14111d;
+  }
+
+  .mam-ore-track.is-geode-variant {
+    box-shadow: 0 0 10px rgba(217, 70, 239, 0.5), 0 2px 0 #14111d;
+  }
+
+  .mam-ore-track.is-event {
+    box-shadow: 0 0 14px var(--mam-ore-glow, rgba(251, 191, 36, 0.58)), 0 2px 0 #14111d;
+  }
+
+  .mam-ore-track.is-meteor {
+    border-width: 2.5px;
+    box-shadow: 0 0 18px var(--mam-ore-glow, rgba(250, 204, 21, 0.58)), 0 3px 0 #090710;
+  }
+
+  .mam-ore-fill-stripes {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background-image: linear-gradient(
+      -45deg,
+      rgba(255, 255, 255, 0.22) 25%,
+      transparent 25%,
+      transparent 50%,
+      rgba(255, 255, 255, 0.22) 50%,
+      rgba(255, 255, 255, 0.22) 75%,
+      transparent 75%,
+      transparent 100%
+    );
+    background-size: 22px 22px;
+    animation: mamBattleHpStripes 0.85s linear infinite;
+  }
+
+  .mam-ore-gloss {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 44%;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.36) 0%, rgba(255, 255, 255, 0.04) 100%);
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  .mam-ore-ticks {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  .mam-ore-ticks > span {
+    border-right: 1px solid rgba(9, 7, 16, 0.42);
+  }
+
+  .mam-ore-ticks > span:last-child {
+    border-right: none;
+  }
 }

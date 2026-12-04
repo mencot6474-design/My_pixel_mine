@@ -586,28 +586,16 @@
     flex-shrink: 0;
   }
 
-  /* Low graphics preset & coarse touch devices: disable GPU drop-shadows & costly continuous animations over WebGL canvas */
+  /* Low graphics preset & coarse touch devices: disable GPU drop-shadows over WebGL canvas while keeping tier badge animations active */
   @media (pointer: coarse) {
-    .mam-mut-badge .mam-mut-label,
-    .mam-rarity-badge .mam-rarity-label,
     .mam-tut-portrait-img,
     .mam-fever-cutin-img,
     #dmgPopupLayer * {
       filter: none !important;
     }
-    #plotOverlayLayer .mam-rarity-badge::before,
-    #plotOverlayLayer .mam-rarity-sparkle {
-      animation: none;
-    }
-  }
-
-  body.mam-quality-low #plotOverlayLayer .mam-rarity-badge::before,
-  body.mam-quality-low #plotOverlayLayer .mam-rarity-sparkle {
-    animation: none;
   }
 
   body.mam-quality-low #plotOverlayLayer .mam-rarity-text {
-    animation: none;
     filter: none;
   }
 

@@ -11,8 +11,8 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (id.includes('node_modules/three/')) return 'three-vendor';
-          if (id.includes('/src/game3d/') || id.includes('\\src\\game3d\\')) return 'game-3d';
+          if (id.includes('node_modules/pixi.js/')) return 'pixi-vendor';
+          if (id.includes('/src/game2d/') || id.includes('\\src\\game2d\\')) return 'game-2d';
           if (id.includes('/src/ui/') || id.includes('\\src\\ui\\')) return 'game-ui';
         },
       },

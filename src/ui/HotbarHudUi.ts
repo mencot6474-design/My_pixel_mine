@@ -1,6 +1,6 @@
 import { audio } from '../audio/AudioManager';
-import { getChibiById } from '../game3d/ChibiCatalog';
-import { SceneMode } from '../game3d/MineScene3D';
+import { getChibiById } from '../game/ChibiCatalog';
+import { SceneMode } from '../game/StageContract';
 import { getMinerRarity, getMinerSellValue, ItemRarity } from '../game/GameData';
 import { GameState } from '../game/GameState';
 import { fmtMoney, fmtShort } from '../game/NumberFormat';

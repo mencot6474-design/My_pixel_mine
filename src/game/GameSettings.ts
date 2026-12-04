@@ -12,7 +12,6 @@ export interface GameSettingsData {
   bgmVolume: number;
   sfxVolume: number;
   showDamagePopups: boolean;
-  cameraLocked: boolean;
   fpsCap: FpsCap;
 }
 
@@ -41,7 +40,6 @@ export const DEFAULT_GAME_SETTINGS: GameSettingsData = {
   bgmVolume: 1,
   sfxVolume: 1,
   showDamagePopups: true,
-  cameraLocked: false,
   fpsCap: 60,
 };
 
@@ -73,10 +71,6 @@ export function normalizeGameSettings(raw: unknown): GameSettingsData {
       typeof obj.showDamagePopups === 'boolean'
         ? obj.showDamagePopups
         : DEFAULT_GAME_SETTINGS.showDamagePopups,
-    cameraLocked:
-      typeof obj.cameraLocked === 'boolean'
-        ? obj.cameraLocked
-        : DEFAULT_GAME_SETTINGS.cameraLocked,
     fpsCap: normalizeFpsCap(obj.fpsCap),
   };
 }
@@ -111,7 +105,6 @@ export class GameSettings {
       next.bgmVolume !== this.data.bgmVolume ||
       next.sfxVolume !== this.data.sfxVolume ||
       next.showDamagePopups !== this.data.showDamagePopups ||
-      next.cameraLocked !== this.data.cameraLocked ||
       next.fpsCap !== this.data.fpsCap;
     this.data = next;
     this.save();

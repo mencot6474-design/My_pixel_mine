@@ -3,8 +3,8 @@ import { assetUrl } from '../game/AssetUrl';
 import { ENCHANT_DICE_GEM_COST, ENCHANTS } from '../game/GameData';
 import { GameState } from '../game/GameState';
 import { fmtInt } from '../game/NumberFormat';
-import { SceneMode } from '../game3d/MineScene3D';
-import { ShopStationId } from '../game3d/ShopWorld3D';
+import { SceneMode } from '../game/StageContract';
+import { ShopStationId } from '../game/StageContract';
 import { enchantAuraIconHtml, enchantDiceIconHtml, hudIconHtml, omegaCrestIconHtml, towerIconHtml } from './HudIcons';
 import {
   bindEnchantHoverInspector,
@@ -38,7 +38,7 @@ export function getAltarRollButtonState(
   };
 }
 
-/** Builds HTML for the 10 Enchant Altar cards along the bottom roll strip. */
+/** Builds HTML for the 10 Enchant Altar cards inside the 2x5 Enchant Collection panel. */
 export function renderAltarStripCardsHtml(state: GameState): string {
   return ENCHANTS.map((e) => {
     const qty = state.ownedEnchants[e.id] || 0;
@@ -49,16 +49,26 @@ export function renderAltarStripCardsHtml(state: GameState): string {
     const isRainbow = e.rarity === 'rainbow';
     const cardStyle = isRainbow
       ? ''
-      : `background:repeating-conic-gradient(from 0deg at 50% 48%,rgba(255,255,255,0.42) 0deg 15deg,transparent 15deg 30deg),radial-gradient(circle at 50% 45%,${tint}7a 0%,${tint}38 88%),#fff8e7;`;
+      : `background:repeating-conic-gradient(from 0deg at 50% 48%,rgba(255,255,255,0.46) 0deg 15deg,transparent 15deg 30deg),radial-gradient(circle at 50% 45%,${tint}78 0%,${tint}30 88%),#fff8e7;`;
     const borderBg = isRainbow ? 'rarity-rainbow' : 'border-[2.5px] border-[#14111d]';
+    const pillBg = isRainbow
+      ? 'bg-[#e879f9] text-[#14111d]'
+      : e.id === 'timeless'
+        ? 'bg-[#bae6fd] text-[#14111d]'
+        : `background:${tint};color:${e.rarity === 'mythic' || e.id === 'sundering' || e.id === 'quaking' ? '#ffffff' : '#14111d'}`;
+    const pillAttr =
+      isRainbow || e.id === 'timeless'
+        ? `class="px-2 py-[1px] rounded-full border border-[#14111d] text-[10px] font-black tabular-nums leading-tight ${pillBg}"`
+        : `class="px-2 py-[1px] rounded-full border border-[#14111d] text-[10px] font-black tabular-nums leading-tight" style="${pillBg}"`;
+
     return `
-        <div class="mam-altar-card relative h-[102px] @max-[920px]:h-[86px] rounded-xl flex flex-col items-center justify-between py-[5px] px-1 cursor-pointer transition-transform duration-[140ms] ease-out hover:scale-[0.96] even:hover:rotate-[1.2deg] odd:hover:-rotate-[1.2deg] ${borderBg}" style="${cardStyle}" data-altar-card="${e.id}" tabindex="0" title="${e.name} • ${e.dmgMult}x DMG • +${orePct}% Ore Drop • +${sellPct}% Sell • +${spdPct}% Spd (${e.chancePct}%)">
-          <div class="w-full flex items-center justify-center gap-1 px-1">
-            <span class="text-[11.5px] font-black text-[#14111d] truncate">${e.name}</span>
-            <span class="empty:hidden text-[10.5px] font-black tabular-nums px-1 rounded bg-[#fde047] border border-[#14111d] text-[#14111d]" data-altar-qty="${e.id}">${qty > 0 ? `x${fmtInt(qty)}` : ''}</span>
+        <div class="mam-altar-card relative min-h-[112px] @max-[920px]:min-h-[88px] rounded-xl flex flex-col items-center justify-between py-1.5 px-1 cursor-pointer transition-transform duration-[140ms] ease-out hover:scale-[0.96] even:hover:rotate-[1deg] odd:hover:-rotate-[1deg] ${borderBg}" style="${cardStyle}" data-altar-card="${e.id}" tabindex="0" title="${e.name} • ${e.dmgMult}x DMG • +${orePct}% Ore Drop • +${sellPct}% Sell • +${spdPct}% Spd (${e.chancePct}%)">
+          <span class="empty:hidden absolute -top-1.5 -right-1 z-[2] px-1.5 py-[1px] rounded-full bg-[#14111d] border border-[#fde047] text-white text-[9.5px] font-black tabular-nums leading-tight shadow-sm" data-altar-qty="${e.id}">${qty > 0 ? `x${fmtInt(qty)}` : ''}</span>
+          <div class="w-full text-center px-0.5 pt-0.5">
+            <span class="block text-[11px] font-black text-[#14111d] truncate leading-tight">${e.name}</span>
           </div>
-          <div class="flex-1 min-h-0 flex items-center justify-center pointer-events-none [&>.mam-3d-icon]:w-[44px] [&>.mam-3d-icon]:h-[44px]">${enchantAuraIconHtml(e.id, e.color, 46, e.name)}</div>
-          <div class="text-[10.5px] font-black tabular-nums text-[#14111d]">${e.chancePct}%</div>
+          <div class="flex-1 min-h-0 flex items-center justify-center pointer-events-none [&>.mam-3d-icon]:w-[48px] [&>.mam-3d-icon]:h-[48px] @max-[920px]:[&>.mam-3d-icon]:w-[38px] @max-[920px]:[&>.mam-3d-icon]:h-[38px]">${enchantAuraIconHtml(e.id, e.color, 48, e.name)}</div>
+          <div ${pillAttr}>${e.chancePct}%</div>
         </div>
       `;
   }).join('');
@@ -184,8 +194,10 @@ export class AltarShopHudUi {
     return `
       ${opts.weatherHtml}
       <div class="${TW_TOP_CENTER} flex items-center gap-2.5 @max-[720px]:gap-1.5">
-        <button class="h-11 @max-[720px]:h-9 min-w-[148px] @max-[720px]:min-w-[108px] px-5 @max-[720px]:px-3.5 rounded-2xl border-[3px] border-[#14111d] bg-[#fb923c] hover:bg-[#fdba74] text-[#14111d] text-[17px] @max-[720px]:text-[14px] font-black cursor-pointer inline-flex items-center justify-center whitespace-nowrap transition-transform duration-150 ease-out hover:scale-[0.97] active:scale-[0.94]" data-action="altar-back">Back</button>
-        <button class="h-11 @max-[720px]:h-9 min-w-[148px] @max-[720px]:min-w-[108px] px-5 @max-[720px]:px-3.5 rounded-2xl border-[3px] border-[#14111d] bg-[#7dd3fc] hover:bg-[#bae6fd] text-[#14111d] text-[17px] @max-[720px]:text-[14px] font-black cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-transform duration-150 ease-out hover:scale-[0.97] active:scale-[0.94]" data-action="switch-to-fusion">
+        <button class="h-11 @max-[720px]:h-9 min-w-[126px] @max-[720px]:min-w-[92px] px-4 @max-[720px]:px-3 rounded-2xl border-[3px] border-[#14111d] bg-[#fb923c] hover:bg-[#fdba74] text-[#14111d] text-[16px] @max-[720px]:text-[13.5px] font-black cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-transform duration-150 ease-out hover:scale-[0.97] active:scale-[0.94]" data-action="altar-back">
+          <span aria-hidden="true">&larr;</span><span>Back</span>
+        </button>
+        <button class="h-11 @max-[720px]:h-9 min-w-[148px] @max-[720px]:min-w-[112px] px-4 @max-[720px]:px-3 rounded-2xl border-[3px] border-[#14111d] bg-[#7dd3fc] hover:bg-[#bae6fd] text-[#14111d] text-[16px] @max-[720px]:text-[13.5px] font-black cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-transform duration-150 ease-out hover:scale-[0.97] active:scale-[0.94]" data-action="switch-to-fusion">
           <span>✦ Chibi Fusion</span>
         </button>
       </div>
@@ -193,29 +205,50 @@ export class AltarShopHudUi {
       ${opts.audioBtnHtml}
       ${opts.currencyRailHtml}
 
-      <div class="absolute bottom-3 left-1/2 -translate-x-1/2 w-[min(1240px,calc(100%-24px))] flex flex-col items-center gap-2 pointer-events-auto">
-        <div class="flex items-stretch gap-2.5 flex-wrap justify-center">
-          <div class="min-w-[92px] rounded-xl border-[2.5px] border-[#14111d] bg-[#fff8e7] flex flex-col items-center justify-between gap-0.5 px-2.5 py-[6px] text-center">
-            <div class="text-[11.5px] font-black text-[#14111d] leading-[1.1]">Enchanted<br/>Dice</div>
-            <div class="flex items-center justify-center h-[34px] [&>.mam-3d-icon]:w-[34px] [&>.mam-3d-icon]:h-[34px]">${enchantDiceIconHtml(34)}</div>
-            <div class="text-[14px] font-black tabular-nums" data-altar-dice-count="true" style="color:${outOfRolls ? '#dc2626' : '#15803d'}">${fmtInt(this.state.enchantDice)}/1</div>
-          </div>
-          <div class="flex flex-col gap-2 items-stretch justify-center">
-            <button class="mam-sheen-hover relative overflow-hidden w-full px-[18px] py-2 rounded-xl border-[2.5px] border-[#14111d] bg-[#4ade80] hover:bg-[#86efac] text-[#14111d] text-[15px] font-black tabular-nums cursor-pointer transition-transform duration-150 ease-out hover:scale-[0.97] active:scale-[0.94]" data-action="buy-dice">Buy Dice (${ENCHANT_DICE_GEM_COST} Gems)</button>
-            <button class="${TW_ALTAR_AUTO_BTN} ${this.enchantAutoRolling ? 'is-active' : ''}" data-action="toggle-auto-enchant">${this.enchantAutoRolling ? 'Stop' : 'Auto Roll'}</button>
-          </div>
-        </div>
+      <div class="absolute right-4 top-[82px] bottom-3.5 w-[min(595px,48vw)] @max-[920px]:inset-x-3 @max-[920px]:top-auto @max-[920px]:bottom-3 @max-[920px]:w-auto max-w-full pointer-events-auto flex flex-col justify-center">
+        <div class="relative w-full max-h-full rounded-[20px] border-[3px] border-[#14111d] bg-[linear-gradient(155deg,#fef08a_0%,#d97706_45%,#f59e0b_85%,#fde68a_100%)] p-[6px] shadow-[0_12px_28px_rgba(0,0,0,0.45)] flex flex-col min-h-0">
+          <span class="pointer-events-none absolute -top-1 -left-1 w-3.5 h-3.5 rounded-[4px] border-[2.5px] border-[#14111d] bg-[#fde047]" aria-hidden="true"></span>
+          <span class="pointer-events-none absolute -top-1 -right-1 w-3.5 h-3.5 rounded-[4px] border-[2.5px] border-[#14111d] bg-[#fde047]" aria-hidden="true"></span>
+          <span class="pointer-events-none absolute -bottom-1 -left-1 w-3.5 h-3.5 rounded-[4px] border-[2.5px] border-[#14111d] bg-[#fde047]" aria-hidden="true"></span>
+          <span class="pointer-events-none absolute -bottom-1 -right-1 w-3.5 h-3.5 rounded-[4px] border-[2.5px] border-[#14111d] bg-[#fde047]" aria-hidden="true"></span>
 
-        <button
-          class="${TW_ALTAR_ROLL_BTN} ${rollBtn.extraClass}"
-          data-action="roll-enchant"
-          ${rollBtn.disabled ? 'disabled' : ''}
-        >
-          ${rollBtn.labelHtml}
-        </button>
+          <div class="w-full h-full min-h-0 rounded-[14px] border-[2.5px] border-[#14111d] bg-[#fff8e7] px-4 py-3.5 @max-[920px]:p-2.5 flex flex-col gap-3 @max-[920px]:gap-2 overflow-y-auto mam-no-scrollbar">
+            <div class="flex items-center justify-center gap-2 pb-2 border-b-2 border-[#14111d]/12 shrink-0">
+              <span class="text-[#d97706] text-[16px]" aria-hidden="true">✦</span>
+              <h2 class="m-0 text-[22px] @max-[920px]:text-[17px] font-black tracking-[0.06em] text-[#14111d] uppercase leading-none">Enchant Altar</h2>
+              <span class="text-[#d97706] text-[16px]" aria-hidden="true">✦</span>
+            </div>
 
-        <div class="w-full grid grid-cols-10 @max-[920px]:grid-cols-5 gap-2 @max-[920px]:gap-1.5">
-          ${stripCards}
+            <div class="w-full rounded-xl border-[2.5px] border-[#14111d] bg-[#fdf4dc] px-3 py-1.5 flex items-center justify-between gap-2.5 flex-wrap shrink-0">
+              <div class="inline-flex items-center gap-2 min-w-0">
+                <div class="flex items-center justify-center w-[32px] h-[32px] shrink-0 [&>.mam-3d-icon]:w-[32px] [&>.mam-3d-icon]:h-[32px]">${enchantDiceIconHtml(32)}</div>
+                <span class="text-[14px] font-black text-[#14111d] whitespace-nowrap">Enchanted Dice &bull;</span>
+                <span class="text-[15px] font-black tabular-nums whitespace-nowrap" data-altar-dice-count="true" style="color:${outOfRolls ? '#dc2626' : '#15803d'}">${fmtInt(this.state.enchantDice)}/1</span>
+              </div>
+              <button class="mam-sheen-hover relative overflow-hidden px-3.5 py-1.5 rounded-xl border-[2.5px] border-[#14111d] bg-[#4ade80] hover:bg-[#86efac] text-[#14111d] text-[13.5px] font-black tabular-nums cursor-pointer transition-transform duration-150 ease-out hover:scale-[0.97] active:scale-[0.94] whitespace-nowrap" data-action="buy-dice">Buy Dice (${ENCHANT_DICE_GEM_COST} Gems)</button>
+            </div>
+
+            <div class="w-full flex items-center gap-2.5 shrink-0">
+              <button
+                class="${TW_ALTAR_ROLL_BTN} !w-auto flex-1 h-[48px] @max-[920px]:h-[42px]"
+                data-action="roll-enchant"
+                ${rollBtn.disabled ? 'disabled' : ''}
+              >
+                ${rollBtn.labelHtml}
+              </button>
+              <button class="${TW_ALTAR_AUTO_BTN} ${this.enchantAutoRolling ? 'is-active' : ''} !w-[138px] @max-[920px]:!w-[110px] shrink-0 h-[48px] @max-[920px]:h-[42px] !rounded-2xl !border-[3px] !text-[15px]" data-action="toggle-auto-enchant">${this.enchantAutoRolling ? 'Stop' : 'Auto Roll'}</button>
+            </div>
+
+            <div class="flex items-center gap-2.5 shrink-0 pt-0.5">
+              <span class="h-[2px] flex-1 bg-[#14111d]/18 rounded-full"></span>
+              <span class="text-[11px] font-black uppercase tracking-[0.1em] text-[#475569]">Enchant Collection</span>
+              <span class="h-[2px] flex-1 bg-[#14111d]/18 rounded-full"></span>
+            </div>
+
+            <div class="w-full grid grid-cols-5 gap-2 @max-[920px]:gap-1.5 flex-1 min-h-0 content-center">
+              ${stripCards}
+            </div>
+          </div>
         </div>
       </div>
 

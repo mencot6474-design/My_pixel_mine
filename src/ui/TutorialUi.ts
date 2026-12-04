@@ -61,9 +61,9 @@ const DIALOG_COPY: Record<Exclude<TutorialStep, 'done'>, TutorialDialogCopy> = {
   'mine-ore': {
     stage: 1,
     stageLabel: 'Mine',
-    text: 'Tap or hold the glowing Ore in the pit until it shatters!',
-    hint: 'Tap or hold the center ore',
-    badge: 'TAP OR HOLD ORE',
+    text: 'Watch your Chibi auto-mine the glowing Ore in the pit until it shatters!',
+    hint: 'Your Chibi auto-mines the center ore',
+    badge: 'AUTO-MINING ORE',
     allowCanvas: true,
     topCard: true,
   },
@@ -425,7 +425,7 @@ export class TutorialUi {
         if (copy.domSelector && target.closest(copy.domSelector)) {
           return;
         }
-        if (copy.allowCanvas && target.closest('#threeRoot')) {
+        if (copy.allowCanvas && target.closest('#stageRoot')) {
           return;
         }
       }

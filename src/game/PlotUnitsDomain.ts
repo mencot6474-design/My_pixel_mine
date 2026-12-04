@@ -1,5 +1,5 @@
-import { CHIBI_CATALOG, getChibiById } from '../game3d/ChibiCatalog';
-import { STAGE_PEDESTAL_COUNT } from '../game3d/MineWorldPalette';
+import { CHIBI_CATALOG, getChibiById } from './ChibiCatalog';
+import { STAGE_PEDESTAL_COUNT } from './WorldPalettes';
 import {
   CHIBI_MAX_STARS,
   computeWorldResonances,
@@ -86,7 +86,6 @@ export interface DpsBreakdownUnitEntry {
 }
 
 export interface DpsBreakdownResult {
-  tapDamage: number;
   totalPlotDps: number;
   units: DpsBreakdownUnitEntry[];
 }
@@ -112,7 +111,6 @@ export interface PlotUnitsContext {
   getActiveResearchBonus(effectType: ResearchEffectType): number;
   getRelicBonus(stat: RelicEffectStat): number;
   getWeatherDamageMult(): number;
-  getTapDamage(): number;
   getMutationLuckMult(): number;
   isOverclockActive?: (nowMs?: number) => boolean;
   getOverclockTier?: (nowMs?: number) => 0 | OverclockTier;
@@ -439,6 +437,7 @@ export function computePlotUnitStats(
   );
   const baseCrit =
     CHIBI_BASE_CRIT_CHANCE +
+    ctx.getActiveResearchBonus('chibiCritChancePct') +
     starTier.miningSpeedBonus +
     (enc ? enc.miningSpeedPct * 0.25 : 0) +
     (returnRushSpeed > 0 ? 0.1 : 0);
@@ -451,7 +450,7 @@ export function computePlotUnitStats(
       : Number(
           Math.min(CHIBI_MAX_CRIT_CHANCE, baseCrit + unit.miningSpeedLevel * CHIBI_CRIT_PER_LEVEL).toFixed(3)
         );
-  const critMult = CHIBI_CRIT_DMG_MULT;
+  const critMult = Number((CHIBI_CRIT_DMG_MULT + ctx.getActiveResearchBonus('chibiCritDmgPct')).toFixed(2));
   const worth = Math.round(baseDmg * 12);
 
   const upgradeCostMult = getChibiUpgradeCostMult(chibi.id, ctx.unlockedWorlds, ctx.discovered);
@@ -502,7 +501,6 @@ export function computeTotalPlotDps(ctx: PlotUnitsContext, includeTemporaryBuffs
 }
 
 export function computeDpsBreakdown(ctx: PlotUnitsContext): DpsBreakdownResult {
-  const tapDamage = ctx.getTapDamage();
   const units: DpsBreakdownUnitEntry[] = [];
   let totalPlotDps = 0;
   for (let i = 0; i < STAGE_PEDESTAL_COUNT; i++) {
@@ -529,7 +527,7 @@ export function computeDpsBreakdown(ctx: PlotUnitsContext): DpsBreakdownResult {
       u.pct = (u.dps / totalPlotDps) * 100;
     }
   }
-  return { tapDamage, totalPlotDps, units };
+  return { totalPlotDps, units };
 }
 
 function getUnitRankScore(

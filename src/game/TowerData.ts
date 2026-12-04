@@ -1,5 +1,5 @@
 import { ItemRarity, ORES, WorldDef, WORLDS } from './GameData';
-import { OreVariantKey, rollOreVariant } from '../game3d/MineWorldPalette';
+import { OreVariantKey, rollOreVariant } from './WorldPalettes';
 import { PREMIUM_SHOP_ITEMS } from './PremiumShopData';
 
 export interface TowerAnomalyDef {
@@ -9,7 +9,6 @@ export interface TowerAnomalyDef {
   color: string;
   hpMult: number;
   dpsMult: number;
-  tapMult: number;
   enchantPowerMult: number;
   gemMult: number;
   timerDeltaSec: number;
@@ -65,7 +64,6 @@ export interface TowerBlessingDef {
   tag?: string;
   maxStacks?: number;
   dpsBonusPct?: number;
-  tapBonusPct?: number;
   gemBonusPct?: number;
   extraTimerSec?: number;
   overkillPct?: number;
@@ -81,7 +79,6 @@ export interface TowerBlessingDef {
 
 export interface TowerBlessingAggregate {
   dpsBonusPct: number;
-  tapBonusPct: number;
   gemBonusPct: number;
   extraTimerSec: number;
   overkillPct: number;
@@ -150,7 +147,6 @@ export const TOWER_ANOMALIES: readonly TowerAnomalyDef[] = [
     color: '#38bdf8',
     hpMult: 1,
     dpsMult: 1,
-    tapMult: 1,
     enchantPowerMult: 1,
     gemMult: 1,
     timerDeltaSec: 0,
@@ -162,7 +158,6 @@ export const TOWER_ANOMALIES: readonly TowerAnomalyDef[] = [
     color: '#f472b6',
     hpMult: 1.2,
     dpsMult: 1,
-    tapMult: 1,
     enchantPowerMult: 1,
     gemMult: 1.45,
     timerDeltaSec: 0,
@@ -174,7 +169,6 @@ export const TOWER_ANOMALIES: readonly TowerAnomalyDef[] = [
     color: '#f97316',
     hpMult: 1,
     dpsMult: 1.35,
-    tapMult: 1,
     enchantPowerMult: 1,
     gemMult: 1.15,
     timerDeltaSec: -4,
@@ -186,7 +180,6 @@ export const TOWER_ANOMALIES: readonly TowerAnomalyDef[] = [
     color: '#c084fc',
     hpMult: 1.1,
     dpsMult: 1,
-    tapMult: 1,
     enchantPowerMult: 1.5,
     gemMult: 1.2,
     timerDeltaSec: 0,
@@ -194,11 +187,10 @@ export const TOWER_ANOMALIES: readonly TowerAnomalyDef[] = [
   {
     id: 'weakpoint',
     name: 'Weakpoint Exposed',
-    desc: 'Manual Click DMG 3x stronger',
+    desc: 'Chibi strikes deal +30% Target DMG',
     color: '#4ade80',
     hpMult: 1.05,
-    dpsMult: 1,
-    tapMult: 3,
+    dpsMult: 1.3,
     enchantPowerMult: 1,
     gemMult: 1.15,
     timerDeltaSec: 0,
@@ -237,11 +229,11 @@ export const TOWER_BLESSINGS: readonly TowerBlessingDef[] = [
   {
     id: 'breaker-click',
     name: 'Core Breaker',
-    desc: '+150% Click Damage in this run',
+    desc: '+45% Chibi Crit Damage in this run',
     color: '#4ade80',
     rarity: 'core',
-    tag: 'CLICK',
-    tapBonusPct: 1.5,
+    tag: 'CRIT',
+    critDmgBonus: 0.45,
   },
   {
     id: 'overkill-splash',
@@ -297,18 +289,17 @@ export const TOWER_BLESSINGS: readonly TowerBlessingDef[] = [
   {
     id: 'tempo-surge',
     name: 'Tempo Surge',
-    desc: '+20% DPS, +40% Click DMG & +2s Wave Timer',
+    desc: '+25% DPS & +2s Wave Timer',
     color: '#2dd4bf',
     rarity: 'core',
     tag: 'TEMPO',
-    dpsBonusPct: 0.2,
-    tapBonusPct: 0.4,
+    dpsBonusPct: 0.25,
     extraTimerSec: 2,
   },
   {
     id: 'prismatic-echo',
     name: 'Prismatic Echo',
-    desc: '28% chance for strikes & taps to echo an extra 65% hit',
+    desc: '28% chance for Chibi strikes to echo an extra 65% hit',
     color: '#a855f7',
     rarity: 'prismatic',
     tag: 'ECHO',
@@ -591,7 +582,6 @@ export function getTowerStreakGemMult(floorsCleared: number): number {
 export function summarizeTowerBlessings(blessings: readonly TowerBlessingDef[]): TowerBlessingAggregate {
   const acc: TowerBlessingAggregate = {
     dpsBonusPct: 0,
-    tapBonusPct: 0,
     gemBonusPct: 0,
     extraTimerSec: 0,
     overkillPct: 0,
@@ -606,7 +596,6 @@ export function summarizeTowerBlessings(blessings: readonly TowerBlessingDef[]):
   };
   for (const b of blessings) {
     acc.dpsBonusPct += b.dpsBonusPct ?? 0;
-    acc.tapBonusPct += b.tapBonusPct ?? 0;
     acc.gemBonusPct += b.gemBonusPct ?? 0;
     acc.extraTimerSec += b.extraTimerSec ?? 0;
     acc.overkillPct += b.overkillPct ?? 0;
@@ -645,7 +634,6 @@ export function formatBlessingTotalLabel(def: TowerBlessingDef, count: number): 
   if (def.dpsBonusPct) parts.push(`${fmtSignedPct(def.dpsBonusPct * c)} DPS`);
   if (def.gemBonusPct) parts.push(`${fmtSignedPct(def.gemBonusPct * c)} Gems`);
   if (def.bossDmgPct) parts.push(`${fmtSignedPct(def.bossDmgPct * c)} Boss`);
-  if (def.tapBonusPct) parts.push(`${fmtSignedPct(def.tapBonusPct * c)} Click`);
   if (def.critChanceBonus || def.critDmgBonus) {
     const cc = Math.round(Math.min(0.75, (def.critChanceBonus ?? 0) * c) * 100);
     const cd = Math.round((def.critDmgBonus ?? 0) * c * 100);
@@ -668,7 +656,7 @@ export function formatBlessingTotalLabel(def: TowerBlessingDef, count: number): 
 export function formatBlessingPickPreview(def: TowerBlessingDef, ownedCount: number): string {
   const cur = Math.max(0, ownedCount);
   const next = cur + 1;
-  if (def.dpsBonusPct && def.tapBonusPct && def.extraTimerSec) {
+  if (def.dpsBonusPct && def.extraTimerSec) {
     return `DPS ${fmtSignedPct(def.dpsBonusPct * cur)} → ${fmtSignedPct(def.dpsBonusPct * next)} • ${fmtSignedSec(def.extraTimerSec * cur)} → ${fmtSignedSec(def.extraTimerSec * next)}`;
   }
   if (def.gemBonusPct && def.extraTimerSec) {
@@ -682,9 +670,6 @@ export function formatBlessingPickPreview(def: TowerBlessingDef, ownedCount: num
   }
   if (def.bossDmgPct) {
     return `Boss DMG ${fmtSignedPct(def.bossDmgPct * cur)} → ${fmtSignedPct(def.bossDmgPct * next)}`;
-  }
-  if (def.tapBonusPct) {
-    return `Click DMG ${fmtSignedPct(def.tapBonusPct * cur)} → ${fmtSignedPct(def.tapBonusPct * next)}`;
   }
   if (def.extraTimerSec) {
     return `Wave Timer ${fmtSignedSec(def.extraTimerSec * cur)} → ${fmtSignedSec(def.extraTimerSec * next)}`;
@@ -756,16 +741,17 @@ export function buildTowerRunBuffPills(blessings: readonly TowerBlessingDef[]): 
       textClass: pos ? 'text-[#854d0e]' : 'text-[#9f1239]',
     });
   }
-  if (s.critChanceBonus > 0) {
+  if (s.critChanceBonus > 0 || s.critDmgBonus > 0) {
+    const label =
+      s.critChanceBonus > 0
+        ? `+${Math.round(Math.min(0.75, s.critChanceBonus) * 100)}% Crit`
+        : `+${Math.round(s.critDmgBonus * 100)}% Crit DMG`;
     pills.push({
       id: 'crit',
-      label: `+${Math.round(Math.min(0.75, s.critChanceBonus) * 100)}% Crit`,
+      label,
       bgClass: 'bg-[#fef3c7]',
       textClass: 'text-[#92400e]',
     });
-  }
-  if (s.tapBonusPct > 0) {
-    pills.push({ id: 'tap', label: `+${Math.round(s.tapBonusPct * 100)}% Click`, bgClass: 'bg-[#dcfce7]', textClass: 'text-[#15803d]' });
   }
   if (s.chainTargets > 0) {
     const t = Math.min(TOWER_ORE_ROCKS_PER_WAVE - 1, s.chainTargets);

@@ -1,5 +1,5 @@
-import { getChibiById } from '../game3d/ChibiCatalog';
-import { STAGE_PEDESTAL_COUNT } from '../game3d/MineWorldPalette';
+import { getChibiById } from './ChibiCatalog';
+import { STAGE_PEDESTAL_COUNT } from './WorldPalettes';
 import {
   CHIBI_MAX_STARS,
   getOreById,

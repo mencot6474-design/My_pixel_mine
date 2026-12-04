@@ -1,5 +1,5 @@
 import { audio } from '../audio/AudioManager';
-import { getChibiById } from '../game3d/ChibiCatalog';
+import { getChibiById } from '../game/ChibiCatalog';
 import { GameState } from '../game/GameState';
 import { chibiPortraitHtml, rarityCardClasses, rarityVars, renderModalShell, renderRarityBadgeHtml } from './HudShared';
 
@@ -45,7 +45,7 @@ export class DailyLoginModalUi {
         const statusBadge = isClaimed
           ? `<span class="mam-pill-xs bg-[#2ee59d] text-[#14111d] uppercase">Claimed</span>`
           : isClaimable
-            ? `<span class="mam-pill-xs bg-[#ff4d2e] text-white uppercase animate-pulse">Ready!</span>`
+            ? `<span class="mam-pill-xs bg-[#ff4d2e] text-white uppercase">Ready!</span>`
             : chibi
               ? `<span class="mam-pill-xs bg-[#e9d5ff] text-[#14111d] uppercase">Tomorrow</span>`
               : `<span class="mam-pill-xs bg-[#e2e8f0] text-[#5b526e] uppercase">Soon</span>`;

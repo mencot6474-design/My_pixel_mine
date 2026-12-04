@@ -102,7 +102,7 @@ export const ACHIEVEMENT_CATEGORIES: readonly AchievementCategoryDef[] = [
   {
     id: 'crit_striker',
     title: 'Critical Striker',
-    description: 'Land Critical Tap hits on ores',
+    description: 'Land Critical Strikes with Chibis',
     iconKind: 'crit',
     tiers: buildTiers(
       'crit_striker',

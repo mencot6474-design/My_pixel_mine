@@ -1,5 +1,5 @@
 import { audio } from '../audio/AudioManager';
-import { getChibiById } from '../game3d/ChibiCatalog';
+import { getChibiById } from '../game/ChibiCatalog';
 import { getMinerRarity, getOreById, ItemRarity, RARITY_BORDER } from '../game/GameData';
 import { GameState } from '../game/GameState';
 import { fmtInt, fmtMoney, fmtShort } from '../game/NumberFormat';

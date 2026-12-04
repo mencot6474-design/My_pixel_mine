@@ -5,7 +5,7 @@ import { fmtInt } from '../game/NumberFormat';
 import type { OverclockTier } from '../game/OverclockDomain';
 import { TowerWaveOreState } from '../game/TowerData';
 import { WeatherId } from '../game/WeatherData';
-import type { SceneMode } from '../game3d/MineScene3D';
+import type { SceneMode } from '../game/StageContract';
 import { AchievementsModalUi } from './AchievementsModalUi';
 import { AltarShopHudUi } from './AltarShopHudUi';
 import { BountiesModalUi } from './BountiesModalUi';
@@ -19,7 +19,6 @@ import {
   stepHudSlowTick,
   syncHudLiveSubView,
 } from './HudActionRouter';
-import { type FeverEncoreHudInfo } from './HudChromeRenderer';
 import { HudOmegaBridge, type OmegaSceneOps } from './HudOmegaBridge';
 import { HudRiftBridge, type RiftSceneOps } from './HudRiftBridge';
 import { ModalKind, PlotDropOps } from './HudShared';
@@ -76,7 +75,8 @@ export interface HudFusionOps {
     recipe: FusionRecipeDef,
     readyFlags: readonly boolean[],
     oreReadyFlags?: readonly boolean[],
-    canFuse?: boolean
+    canFuse?: boolean,
+    ingredientLabels?: readonly { label: string; countText: string }[]
   ) => void;
   triggerFusionAnimation: (recipe: FusionRecipeDef, onComplete: () => void) => void;
   setFusionRevealHold?: (active: boolean) => void;
@@ -93,7 +93,7 @@ export function createHudSubModules(opts: {
   toggleModal: (kind: ModalKind) => void;
   getInspectedSlot: () => number | null;
   openPlotInspector: (slotIndex: number | null) => void;
-  openShopStation: (station: import('../game3d/ShopWorld3D').ShopStationId) => void;
+  openShopStation: (station: import('../game/StageContract').ShopStationId) => void;
   pushToast: (text: string) => void;
   render: () => void;
   renderToastStack: () => string;
@@ -341,8 +341,7 @@ export function mountHudRuntimeListeners(opts: {
   syncFeverScreenFx: (
     active: boolean,
     triggerBurst: boolean,
-    tier?: 0 | OverclockTier,
-    encore?: FeverEncoreHudInfo
+    tier?: 0 | OverclockTier
   ) => void;
   syncTowerSceneVisual: () => void;
   pushToast: (msg: string) => void;
@@ -355,6 +354,7 @@ export function mountHudRuntimeListeners(opts: {
   let lastOverclockTier: 0 | OverclockTier = 0;
   let lastMineSubSyncMs = 0;
   let mineSubSyncTimer: number | null = null;
+  let lastEquippedPlotsKey = state.getEquippedPlotMinerIds().join('|');
 
   mods.tutorialUi.mount();
   root.addEventListener(
@@ -386,7 +386,12 @@ export function mountHudRuntimeListeners(opts: {
 
   const flushMineSubSync = (): void => {
     lastMineSubSyncMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    opts.onSyncPlots(state.getEquippedPlotMinerIds());
+    const equippedIds = state.getEquippedPlotMinerIds();
+    const plotsKey = equippedIds.join('|');
+    if (plotsKey !== lastEquippedPlotsKey) {
+      lastEquippedPlotsKey = plotsKey;
+      opts.onSyncPlots(equippedIds);
+    }
     mods.weatherDpsUi.syncActivePotionsHud(root);
     mods.upgradesUi.updateUpgradesBadgeLive(root);
   };

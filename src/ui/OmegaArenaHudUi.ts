@@ -10,7 +10,7 @@ import {
   OMEGA_MAX_KEYS,
   type OmegaBossId,
 } from '../game/OmegaData';
-import { getChibiById } from '../game3d/ChibiCatalog';
+import { getChibiById } from '../game/ChibiCatalog';
 import { bossKeyIconHtml, enchantDiceIconHtml, hudIconHtml, omegaCrestIconHtml } from './HudIcons';
 import { TW_CLOSE_BTN } from './HudShared';
 
@@ -117,7 +117,7 @@ export class OmegaArenaHudUi {
 
         <div class="flex justify-center pb-1">
           <div class="px-3.5 py-1 rounded-full border-2 border-[#14111d] bg-[#14111d]/85 text-[#fef3c7] text-[11px] font-black tracking-wide">
-            TAP OMEGA BOSS TO ADD DAMAGE • CLIMB TIER 1–5 IN ${OMEGA_BATTLE_DURATION_SEC}s!
+            CHIBI SQUAD AUTO-BATTLE • CLIMB TIER 1–5 IN ${OMEGA_BATTLE_DURATION_SEC}s!
           </div>
         </div>
       </div>

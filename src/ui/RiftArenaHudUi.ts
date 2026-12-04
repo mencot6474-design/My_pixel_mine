@@ -8,7 +8,7 @@ import {
 import { GameState } from '../game/GameState';
 import { fmtInt, fmtShort } from '../game/NumberFormat';
 import type { RiftBattleSummary } from '../game/RiftDomain';
-import { getChibiById } from '../game3d/ChibiCatalog';
+import { getChibiById } from '../game/ChibiCatalog';
 import { hudIconHtml, riftShardIconHtml } from './HudIcons';
 import { TW_CLOSE_BTN } from './HudShared';
 
@@ -116,7 +116,7 @@ export class RiftArenaHudUi {
 
         <div class="flex justify-center pb-1">
           <div class="px-3.5 py-1 rounded-full border-2 border-[#14111d] bg-[#14111d]/85 text-[#e0f2fe] text-[11px] font-black tracking-wide">
-            TAP RIFT BOSS TO ADD DAMAGE • CLIMB TIER 1–${RIFT_TIER_DEFS.length} IN 30s!
+            CHIBI SQUAD AUTO-BATTLE • CLIMB TIER 1–${RIFT_TIER_DEFS.length} IN 30s!
           </div>
         </div>
       </div>

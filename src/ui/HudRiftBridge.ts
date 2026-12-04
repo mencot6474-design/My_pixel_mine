@@ -2,8 +2,8 @@ import { audio } from '../audio/AudioManager';
 import type { AnomalyChibiId } from '../game/AnomalyData';
 import { GameState } from '../game/GameState';
 import { fmtShort } from '../game/NumberFormat';
-import { getChibiById } from '../game3d/ChibiCatalog';
-import { type SceneMode } from '../game3d/MineScene3D';
+import { getChibiById } from '../game/ChibiCatalog';
+import { type SceneMode } from '../game/StageContract';
 import type { ModalKind } from './HudShared';
 import type { RiftArenaHudUi } from './RiftArenaHudUi';
 
@@ -12,7 +12,6 @@ export interface RiftSceneOps {
   setBattleActive?: (active: boolean) => void;
   triggerBossHit: (color?: string, isCrit?: boolean) => void;
   triggerTierShockwave: (tier: number) => void;
-  recordTapCharge?: () => boolean;
 }
 
 /** Coordinates 30s Rift Boss Battle combat, Tier 1-10 shockwaves, and summary transitions. */
@@ -44,18 +43,6 @@ export class HudRiftBridge {
     audio.playSfx('teleport', { volume: 0.55 });
     this.setSceneMode('rift');
     this.riftOps?.setBattleActive?.(true);
-  }
-
-  public handleRiftBossTap(_sx: number, _sy: number): { dmg: number; isCrit?: boolean } | undefined {
-    if (this.getSceneMode() !== 'rift' || !this.state.riftBattle) return undefined;
-    const tapBase = this.state.getTapDamage(Date.now(), false);
-    const res = this.state.applyRiftTapDamage(tapBase, 0.15, 2.5);
-    this.riftOps?.recordTapCharge?.();
-    if (res.tierUp) {
-      this.onTierReached(res.newTier);
-    }
-    this.riftArenaUi.updateLiveValues(this.root);
-    return { dmg: res.dmgDealt, isCrit: res.isCrit };
   }
 
   public handleRiftFighterStrike(

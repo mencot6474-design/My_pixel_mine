@@ -6,7 +6,7 @@ import { AudioManager, getMusicalScaleRate, MUSICAL_SCALE_SEMITONES } from '../s
 import { IndexModalUi } from '../src/ui/IndexModalUi';
 import { getIndexTabEntryIds } from '../src/game/IndexRewardsDomain';
 import { InventoryModalUi, sortInventoryMiners } from '../src/ui/InventoryModalUi';
-import { CHIBI_CATALOG } from '../src/game3d/ChibiCatalog';
+import { CHIBI_CATALOG } from '../src/game/ChibiCatalog';
 import { getLootVacuumBurstPlan } from '../src/ui/LootVacuumFx';
 import { ENCHANTS, GEM_SHOP_ITEMS, ORES, PICKAXES } from '../src/game/GameData';
 import {
@@ -56,7 +56,6 @@ import {
   renderCurrencyRailHtml,
   renderFeverScreenFxHtml,
   shouldShowTwinTrialHudButton,
-  triggerFeverUltCutInDom,
 } from '../src/ui/HudChromeRenderer';
 import { stepHudSlowTick } from '../src/ui/HudActionRouter';
 import { TwinTrialModalUi } from '../src/ui/TwinTrialModalUi';
@@ -87,7 +86,6 @@ import { towerBlessingIconHtml } from '../src/ui/HudIcons';
 import { TOWER_BLESSINGS } from '../src/game/TowerData';
 import { buildHudCoordinatorActions } from '../src/ui/HudActionRouter';
 import { ShopModalsUi } from '../src/ui/ShopModalsUi';
-import { getTapComboTier, stepTapCombo, TAP_COMBO_WINDOW_MS } from '../src/game/TapComboHelper';
 import { OfflineModalUi } from '../src/ui/OfflineModalUi';
 import { SettingsModalUi } from '../src/ui/SettingsModalUi';
 import {
@@ -238,16 +236,26 @@ describe('Tahap B HUD Modules', () => {
       const singleDock = buildActivePotionsDockContent(state, now);
       expect(singleDock.empty).toBe(false);
       expect(singleDock.single).toBe(true);
+      expect(singleDock.double).toBe(false);
       expect(singleDock.key).toBe(GEM_SHOP_ITEMS[0].id);
       expect(singleDock.html).toContain(`data-hud-pot="${GEM_SHOP_ITEMS[0].id}"`);
       expect(singleDock.html).toContain(`data-hud-pot-timer="${GEM_SHOP_ITEMS[0].id}">1:05<`);
 
-      // >= 3 active boosts trigger 2-column row reversal (row 2 ordered before row 1)
+      // 2 active boosts use compact 2-column mode; >= 4 active boosts trigger 3-column row reversal
       state.activeBoosts[GEM_SHOP_ITEMS[1].id] = now + 120_000;
+      const doubleDock = buildActivePotionsDockContent(state, now);
+      expect(doubleDock.single).toBe(false);
+      expect(doubleDock.double).toBe(true);
+      expect(doubleDock.key).toBe(`${GEM_SHOP_ITEMS[0].id},${GEM_SHOP_ITEMS[1].id}`);
+
       state.activeBoosts[GEM_SHOP_ITEMS[2].id] = now + 180_000;
+      state.activeBoosts[GEM_SHOP_ITEMS[3].id] = now + 240_000;
       const multiDock = buildActivePotionsDockContent(state, now);
       expect(multiDock.single).toBe(false);
-      expect(multiDock.key).toBe(`${GEM_SHOP_ITEMS[2].id},${GEM_SHOP_ITEMS[0].id},${GEM_SHOP_ITEMS[1].id}`);
+      expect(multiDock.double).toBe(false);
+      expect(multiDock.key).toBe(
+        `${GEM_SHOP_ITEMS[3].id},${GEM_SHOP_ITEMS[0].id},${GEM_SHOP_ITEMS[1].id},${GEM_SHOP_ITEMS[2].id}`
+      );
     });
 
     it('builds weather widget forecast popover (incl. chibi drops & OFF state) and collapsed/expanded DPS meter', () => {
@@ -512,7 +520,6 @@ describe('Tahap B HUD Modules', () => {
         bgmVolume: 0,
         sfxVolume: 1,
         showDamagePopups: true,
-        cameraLocked: false,
         fpsCap: 60,
       });
       expect(normalizeGameSettings({ bgmVolume: Number.NaN, sfxVolume: Number.POSITIVE_INFINITY })).toEqual(
@@ -541,10 +548,10 @@ describe('Tahap B HUD Modules', () => {
 
       const seen: string[] = [];
       const unsub = store.subscribe((next) =>
-        seen.push(`${next.graphicsQuality}:${next.bgmVolume}:${next.showDamagePopups}:${next.cameraLocked}`)
+        seen.push(`${next.graphicsQuality}:${next.bgmVolume}:${next.showDamagePopups}`)
       );
-      store.update({ graphicsQuality: 'low', bgmVolume: 0.4, showDamagePopups: false, cameraLocked: true });
-      expect(seen).toEqual(['low:0.4:false:true']);
+      store.update({ graphicsQuality: 'low', bgmVolume: 0.4, showDamagePopups: false });
+      expect(seen).toEqual(['low:0.4:false']);
 
       const reloaded = new GameSettings(fakeStorage);
       expect(reloaded.get()).toEqual({
@@ -552,7 +559,6 @@ describe('Tahap B HUD Modules', () => {
         bgmVolume: 0.4,
         sfxVolume: 1,
         showDamagePopups: false,
-        cameraLocked: true,
         fpsCap: 60,
       });
       unsub();
@@ -755,125 +761,31 @@ describe('Tahap B HUD Modules', () => {
         chargePct: 60,
         remainingSec: 21.5,
         durationSec: 25,
-        encoreTotal: 5,
-        encoreRemaining: 3,
-        encoreCompleted: 2,
       });
       expect(tier3GaugeHtml).toContain('HYPER FEVER LV.3');
       expect(tier3GaugeHtml).toContain('mam-fever-shell is-active is-tier-3');
-      expect(tier3GaugeHtml).toContain('ENCORE 3/5');
+      expect(tier3GaugeHtml).toContain('21.5s');
+      expect(tier3GaugeHtml).not.toContain('ENCORE');
       expect(tier3GaugeHtml).toContain('3x DMG');
-      expect(tier3GaugeHtml).toContain('3.5x TAP');
+      expect(tier3GaugeHtml).not.toContain('TAP');
       expect(tier3GaugeHtml).toContain('+150% ORE');
 
       const feverFxHtml = renderFeverScreenFxHtml(true, 2);
       expect(feverFxHtml).not.toContain('mam-fever-rain');
       expect(feverFxHtml).not.toContain('mam-fever-drop');
       expect(feverFxHtml).toContain('mam-fever-speedlines');
-      expect(feverFxHtml).toContain('mam-fever-cutin');
+      expect(feverFxHtml).not.toContain('mam-fever-frame');
+      expect(feverFxHtml).not.toContain('mam-fever-corner');
+      expect(feverFxHtml).not.toContain('mam-fever-vignette');
+      expect(feverFxHtml).not.toContain('mam-fever-cutin');
       expect(feverFxHtml).toContain('data-fever-tier="2"');
       expect(feverFxHtml).toContain('SUPER FEVER LV.2!');
       expect(feverFxHtml).not.toContain('mam-fever-burst-sub');
 
-      const encoreFxHtml = renderFeverScreenFxHtml(true, 3, {
-        remaining: 4,
-        completed: 1,
-        total: 5,
-      });
-      expect(encoreFxHtml).toContain('HYPER ENCORE!!');
-      expect(encoreFxHtml).toContain('mam-fever-encore-pill is-visible');
-      expect(encoreFxHtml).toContain('4/5');
-
-      const cutinClasses = new Set<string>();
-      const cutinEl = {
-        innerHTML: '',
-        offsetWidth: 0,
-        dataset: {} as Record<string, string>,
-        style: { setProperty: () => {} },
-        classList: {
-          add: (c: string) => cutinClasses.add(c),
-          remove: (c: string) => cutinClasses.delete(c),
-          contains: (c: string) => cutinClasses.has(c),
-        },
-      };
-      const cutinHost = {
-        querySelector: (sel: string) => (sel === '[data-fever-cutin="true"]' ? cutinEl : null),
-      } as unknown as HTMLElement;
-      triggerFeverUltCutInDom(cutinHost, {
-        chibiId: 'yukikage-twins',
-        name: 'Yukikage Twins',
-        rarity: 'twin',
-        accentColor: '#38bdf8',
-        isEncore: true,
-        encoreIndex: 2,
-        encoreTotal: 5,
-        tier: 3,
-      });
-      expect(cutinEl.innerHTML).toContain('mam-fever-cutin-plate');
-      expect(cutinEl.innerHTML).toContain('ENCORE 2/5');
-      expect(cutinEl.innerHTML).toContain('Yukikage Twins');
-      expect(cutinEl.innerHTML).toContain('mam-rarity-badge mam-rarity-twin is-crest');
-      expect(cutinEl.innerHTML).toContain('twin.svg');
-      expect(cutinEl.classList.contains('is-showing')).toBe(true);
-
-      triggerFeverUltCutInDom(cutinHost, {
-        chibiId: 'abyssal-empress',
-        name: 'Abyssal Empress',
-        rarity: 'legendary',
-        accentColor: '#f59e0b',
-        isEncore: false,
-        encoreIndex: 0,
-        encoreTotal: 0,
-        tier: 2,
-      });
-      expect(cutinEl.innerHTML).toContain('FEVER ULT!');
-      expect(cutinEl.innerHTML).toContain('mam-rarity-badge mam-rarity-legendary');
-      expect(cutinEl.innerHTML).toContain('mam-rarity-label');
-      expect(cutinEl.innerHTML).toContain('Legendary');
-
-      triggerFeverUltCutInDom(cutinHost, {
-        chibiId: 'void-asura',
-        name: 'Void Asura',
-        rarity: 'anomaly',
-        accentColor: '#e879f9',
-        isEncore: false,
-        encoreIndex: 0,
-        encoreTotal: 0,
-        tier: 3,
-      });
-      expect(cutinEl.innerHTML).toContain('HYPER ULT!');
-      expect(cutinEl.innerHTML).toContain('mam-rarity-badge mam-rarity-anomaly is-crest');
-      expect(cutinEl.innerHTML).toContain('anomaly.svg');
-      expect(cutinEl.innerHTML).not.toContain('mam-rarity-common');
-
-      // W11 & W12 Chibis render cleanly in Fever Ult Cut-In banner
-      triggerFeverUltCutInDom(cutinHost, {
-        chibiId: 'spiral-ringmaster',
-        name: 'Spiral Ringmaster',
-        rarity: 'secret',
-        accentColor: '#a855f7',
-        isEncore: false,
-        encoreIndex: 0,
-        encoreTotal: 0,
-        tier: 2,
-      });
-      expect(cutinEl.innerHTML).toContain('Spiral Ringmaster');
-      expect(cutinEl.innerHTML).toContain('chibi/spiral-ringmaster/attack.webp');
-      expect(cutinEl.innerHTML).toContain('mam-rarity-secret');
-
-      triggerFeverUltCutInDom(cutinHost, {
-        chibiId: 'eclipse-monarch',
-        name: 'Eclipse Monarch',
-        rarity: 'secret',
-        accentColor: '#ef4444',
-        isEncore: true,
-        encoreIndex: 5,
-        encoreTotal: 5,
-        tier: 3,
-      });
-      expect(cutinEl.innerHTML).toContain('ENCORE 5/5');
-      expect(cutinEl.innerHTML).toContain('Eclipse Monarch');
-      expect(cutinEl.innerHTML).toContain('chibi/eclipse-monarch/attack.webp');
+      const hyperFxHtml = renderFeverScreenFxHtml(true, 3);
+      expect(hyperFxHtml).toContain('HYPER FEVER LV.3!');
+      expect(hyperFxHtml).not.toContain('HYPER ENCORE');
+      expect(hyperFxHtml).not.toContain('mam-fever-encore-pill');
 
       const ocToast = renderToastBannerHtml('⚡ OVERCLOCK ACTIVE! 2x DMG');
       expect(ocToast).toContain('data-toast-tone="overclock"');
@@ -908,7 +820,7 @@ describe('Tahap B HUD Modules', () => {
       expect(welcomeHtml).toContain('Cargo Pod');
 
       const mineHtml = buildTutorialCardHtml('mine-ore');
-      expect(mineHtml.toLowerCase()).toContain('tap or hold');
+      expect(mineHtml.toLowerCase()).toContain('auto-mine');
 
       const plotHtml = buildTutorialCardHtml('click-plot');
       expect(plotHtml.toLowerCase()).toContain('auto-mines');
@@ -1263,7 +1175,7 @@ describe('Tahap B HUD Modules', () => {
   });
 
   describe('Meteor HP Bar & Label Overlay', () => {
-    it('renders solid cyber meteor plaque without Tailwind double-translate classes', () => {
+    it('renders solid cyber meteor plaque, vein/event plaques, and variant ore bars without Tailwind double-translate classes', () => {
       const html = buildMineOreBarsHtml([
         {
           id: 999,
@@ -1275,10 +1187,33 @@ describe('Tahap B HUD Modules', () => {
           isMeteor: true,
           meteorWeatherId: 'celestial',
         },
+        {
+          id: 2,
+          x: 420,
+          y: 340,
+          hp: 5000,
+          maxHp: 10000,
+          variantKey: 'vein',
+          pitEventKind: 'golden_vein',
+        },
+        {
+          id: 3,
+          x: 460,
+          y: 360,
+          hp: 1500,
+          maxHp: 3000,
+          variantKey: 'vein',
+        },
       ]);
       expect(html).toContain('data-ore-bar="999"');
       expect(html).toContain('Celestial');
       expect(html).toContain('Meteor');
+      expect(html).toContain('mam-ore-track is-meteor');
+      expect(html).toContain('GOLDEN VEIN');
+      expect(html).toContain('5× DROPS');
+      expect(html).toContain('mam-ore-track is-event');
+      expect(html).toContain('data-ore-variant="vein"');
+      expect(html).toContain('mam-ore-gloss');
       expect(html).toContain('data-ore-fill="true"');
       expect(html).toContain('data-ore-text="true"');
       expect(html).not.toContain('-translate-y-full');
@@ -1401,23 +1336,6 @@ describe('Tahap B HUD Modules', () => {
       expect(badgeHtml).toContain('+15% DMG');
       expect(badgeHtml).toContain('+5% Ore');
       expect(badgeHtml).toContain('+8% Sell');
-    });
-  });
-
-  describe('Pickaxe Tap Combo Helper', () => {
-    it('increments combo within window, resets after expiry, and escalates visual tiers', () => {
-      let s = stepTapCombo({ count: 0, lastTapAtMs: 0 }, 1000);
-      expect(s.count).toBe(1);
-      s = stepTapCombo(s, 1200);
-      expect(s.count).toBe(2);
-      expect(getTapComboTier(s.count)).toEqual({ id: 'cool', badgeText: 'COMBO' });
-      expect(getTapComboTier(10)).toEqual({ id: 'super', badgeText: 'SUPER!' });
-      expect(getTapComboTier(25)).toEqual({ id: 'hyper', badgeText: 'HYPER!' });
-      expect(getTapComboTier(50)).toEqual({ id: 'overdrive', badgeText: 'OVERDRIVE!' });
-      expect(getTapComboTier(100)).toEqual({ id: 'godlike', badgeText: 'GODLIKE!' });
-
-      const expired = stepTapCombo(s, 1200 + TAP_COMBO_WINDOW_MS + 1);
-      expect(expired.count).toBe(1);
     });
   });
 
@@ -1545,7 +1463,7 @@ describe('Tahap B HUD Modules', () => {
       state.towerRun!.bossInvulLeft = 3.5;
       state.towerRun!.pendingBlessings = null;
       const arenaHtml = towerUi.renderTowerArenaHud('<div></div>', '');
-      expect(arenaHtml).toContain('TAP RING!');
+      expect(arenaHtml).toContain('SHIELD 3.5s');
       expect(arenaHtml).toContain('CLOCKWORK TWINS • TWIN BOSS');
       expect(arenaHtml).toContain('/chibi/clockwork-twins/');
       expect(arenaHtml).toContain('data-tower-streak="true"');
@@ -1731,7 +1649,7 @@ describe('Tahap B HUD Modules', () => {
       const inlinePillMatches = overflowClosedHtml.match(/data-tower-buff-pill="/g) ?? [];
       expect(inlinePillMatches).toHaveLength(5);
       expect(overflowClosedHtml).toContain('data-tower-buffs-more="true"');
-      expect(overflowClosedHtml).toContain('+5 more');
+      expect(overflowClosedHtml).toContain('+4 more');
 
       arenaUi.setBlessingsPopoverOpen(true);
       const overflowOpenHtml = arenaUi.renderTowerArenaHud('<div></div>', '');
@@ -1835,7 +1753,7 @@ describe('Tahap B HUD Modules', () => {
       expect(hudHtml).toContain('data-omega-pip="5"');
       expect(hudHtml).toContain('30.0s');
       expect(hudHtml).toContain('← Retreat');
-      expect(hudHtml).toContain('TAP OMEGA BOSS TO ADD DAMAGE');
+      expect(hudHtml).toContain('CHIBI SQUAD AUTO-BATTLE');
       expect(hudHtml).not.toContain('⚠');
     });
 
@@ -1875,7 +1793,6 @@ describe('Tahap B HUD Modules', () => {
       const openModal = vi.fn();
       const render = vi.fn();
       const triggerShockwave = vi.fn();
-      const recordTapCharge = vi.fn(() => true);
       const setBattleActive = vi.fn();
       const fakeRoot = { querySelector: () => null, querySelectorAll: () => [] } as unknown as HTMLElement;
       const bridge = new HudOmegaBridge(
@@ -1894,7 +1811,6 @@ describe('Tahap B HUD Modules', () => {
           setBattleActive,
           triggerBossHit: vi.fn(),
           triggerTierShockwave: triggerShockwave,
-          recordTapCharge,
         }
       );
 
@@ -1902,11 +1818,25 @@ describe('Tahap B HUD Modules', () => {
       expect(state2.omegaBattle?.bossId).toBe('obsidian-sovereign');
       expect(setBattleActive).toHaveBeenCalledWith(true);
 
-      const tapSpy = vi.spyOn(state2, 'getTapDamage').mockReturnValue(5e20);
-      const tapRes = bridge.handleOmegaBossTap(100, 100);
-      tapSpy.mockRestore();
-      expect(tapRes?.dmg).toBeGreaterThanOrEqual(5e20);
-      expect(recordTapCharge).toHaveBeenCalledTimes(1);
+      const strikeSpy = vi.spyOn(state2, 'getPlotUnitStats').mockReturnValue({
+        dmg: 5e20,
+        nextDmg: 5e20,
+        dmgMult: 1,
+        nextDmgMult: 1,
+        critChance: 0,
+        nextCritChance: 0,
+        critMult: 2,
+        speed: 10,
+        miningMult: 1,
+        worth: 100,
+        dmgCost: 50,
+        speedCost: 75,
+        miningCost: 90,
+        mutationCost: 10,
+      });
+      const strikeRes = bridge.handleOmegaFighterStrike(0, 1, false);
+      strikeSpy.mockRestore();
+      expect(strikeRes?.dmg).toBeGreaterThanOrEqual(5e20);
       expect(triggerShockwave).toHaveBeenCalledWith(1);
 
       bridge.stepTick(30);
@@ -2037,8 +1967,8 @@ describe('Tahap B HUD Modules', () => {
     });
   });
 
-  describe('PlotInspectUi Single-Row Pickaxe Strip', () => {
-    it('sorts Equipped -> Owned (strongest first) -> Unlocked World -> Locked and renders a 1-row strip', () => {
+  describe('PlotInspectUi 2-Column Pickaxe Grid', () => {
+    it('sorts Equipped -> Owned (strongest first) -> Unlocked World -> Locked and renders the 4-col Pickaxe Grid with Active Buffs card', () => {
       const sorted = sortInspectPickaxes(PICKAXES, {
         equippedId: 'rhodolite',
         ownedPickaxes: { sunwheel: 1, thundercoil: 4 },
@@ -2076,10 +2006,10 @@ describe('Tahap B HUD Modules', () => {
       const fakeRoot = { innerHTML: '', querySelector: () => null, querySelectorAll: () => [] } as unknown as HTMLElement;
       ui.render(fakeRoot, 0);
 
-      expect(fakeRoot.innerHTML).toContain('data-pickaxe-strip="true"');
-      expect(fakeRoot.innerHTML).toContain('data-pickaxe-scroll="left"');
-      expect(fakeRoot.innerHTML).toContain('data-pickaxe-scroll="right"');
-      expect(fakeRoot.innerHTML).not.toContain('is-pickaxe]:grid-cols-6');
+      expect(fakeRoot.innerHTML).toContain('data-plot-inspect-root="true"');
+      expect(fakeRoot.innerHTML).toContain('data-active-buffs-card="true"');
+      expect(fakeRoot.innerHTML).toContain('data-pickaxe-grid="true"');
+      expect(fakeRoot.innerHTML).toContain('Chibi Upgrade');
       const idxRhodolite = fakeRoot.innerHTML.indexOf('data-pickaxe-id="rhodolite"');
       const idxThunder = fakeRoot.innerHTML.indexOf('data-pickaxe-id="thundercoil"');
       const idxSunwheel = fakeRoot.innerHTML.indexOf('data-pickaxe-id="sunwheel"');
@@ -2137,16 +2067,15 @@ describe('Tahap B HUD Modules', () => {
       const hiddenHtml = renderAudioControlsHtml({
         floating: true,
         muted: false,
-        cameraLocked: false,
         fps: 60,
         twinTrial: { visible: false, active: false, remainingSec: 0 },
       });
       expect(hiddenHtml).not.toContain('data-action="open-twin-trial"');
+      expect(hiddenHtml).not.toContain('data-action="toggle-camera-lock"');
 
       const availHtml = renderAudioControlsHtml({
         floating: true,
         muted: false,
-        cameraLocked: false,
         fps: 60,
         twinTrial: { visible: true, active: false, remainingSec: 0 },
       });
@@ -2159,7 +2088,6 @@ describe('Tahap B HUD Modules', () => {
       const activeHtml = renderAudioControlsHtml({
         floating: true,
         muted: false,
-        cameraLocked: false,
         fps: 60,
         twinTrial: { visible: true, active: true, remainingSec: 750 },
       });
@@ -2399,11 +2327,12 @@ describe('Tahap B HUD Modules', () => {
       expect(liveHtml).toContain('CLIMB TIER 1–12');
       expect(liveHtml).toContain('/hud/rift_shard.webp');
 
-      // Deal enough tap damage to reach Tier 4 (50T)
-      state.applyRiftTapDamage(50_000_000_000_000, 0, 1, () => 0.99);
-      const afterTapHtml = arenaUi.renderRiftArenaHud();
-      expect(afterTapHtml).toContain('TIER 4');
-      expect(afterTapHtml).toContain('+4 Shards');
+      // Push damage to Tier 4 (50T) via Chibi strike and finish timer
+      state.riftBattle!.damageDealt = 50_000_000_000_000;
+      state.riftBattle!.currentTier = 4;
+      const afterStrikeHtml = arenaUi.renderRiftArenaHud();
+      expect(afterStrikeHtml).toContain('TIER 4');
+      expect(afterStrikeHtml).toContain('+4 Shards');
 
       bridge.handleRiftFighterStrike(0, 1, true, 6, true);
       bridge.retreatRiftBattle();
@@ -2441,7 +2370,6 @@ describe('Tahap B HUD Modules', () => {
       const arenaUi = new RiftArenaHudUi(state, () => {}, () => {}, () => {});
       const tapSpy = vi.spyOn(AudioManager.prototype, 'playOreHit');
       const barrageSpy = vi.spyOn(AudioManager.prototype, 'playBarrageHitSfx');
-      const recordTapCharge = vi.fn(() => true);
       const bridge = new HudRiftBridge(
         fakeRoot,
         state,
@@ -2456,20 +2384,16 @@ describe('Tahap B HUD Modules', () => {
           setBattleActive: () => {},
           triggerBossHit: () => {},
           triggerTierShockwave: () => {},
-          recordTapCharge,
         }
       );
       bridge.startRiftBattle();
-      bridge.handleRiftBossTap(100, 100);
-      bridge.handleRiftFighterStrike(0, 1, false, 0, false);
-      expect(recordTapCharge).toHaveBeenCalledTimes(1);
+      bridge.handleRiftFighterStrike(0, 0.5, false, 0, false);
       expect(tapSpy).not.toHaveBeenCalled();
       expect(barrageSpy).not.toHaveBeenCalled();
       tapSpy.mockRestore();
       barrageSpy.mockRestore();
 
-      // Omega bridge tap charges Ult & Tower Shield-Break Sweet-Spot grants arena Ult charge
-      const recordOmegaTapCharge = vi.fn(() => true);
+      // Omega bridge squad strike deals squad DMG cleanly in auto-battle
       const omegaState = new GameState();
       omegaState.miners['astral-recruit'] = 1;
       omegaState.equipBestMiners();
@@ -2487,11 +2411,10 @@ describe('Tahap B HUD Modules', () => {
         {
           setBossConfig: vi.fn(),
           triggerBossHit: vi.fn(),
-          recordTapCharge: recordOmegaTapCharge,
         }
       );
-      omegaBridge.handleOmegaBossTap(100, 100);
-      expect(recordOmegaTapCharge).toHaveBeenCalledTimes(1);
+      const omegaStrike = omegaBridge.handleOmegaFighterStrike(0, 0.5, false);
+      expect(omegaStrike?.dmg).toBeGreaterThan(0);
 
       // RiftModalUi.stepTick should trigger onRender when pass closes mid-modal
       let renders = 0;
@@ -2517,7 +2440,7 @@ describe('Tahap B HUD Modules', () => {
       const svg = readFileSync(resolve(process.cwd(), 'public/badges/novel.svg'), 'utf8');
       expect(svg).toContain('NOVEL');
       expect(svg).not.toContain('<feGaussianBlur');
-      expect(svg).not.toContain('<animate');
+      expect(svg).toContain('@keyframes');
     });
 
     it('switches between Twin (Coins) and Novel (Gems) tabs in ShopModalsUi and triggers Novel summon cutscene', () => {

@@ -11,7 +11,7 @@ import {
 } from '../game/AnomalyData';
 import { GameState } from '../game/GameState';
 import { fmtInt, fmtShort } from '../game/NumberFormat';
-import { getChibiById } from '../game3d/ChibiCatalog';
+import { getChibiById } from '../game/ChibiCatalog';
 import { riftShardIconHtml } from './HudIcons';
 import {
   chibiPortraitHtml,

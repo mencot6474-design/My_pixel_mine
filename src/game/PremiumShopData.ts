@@ -1,4 +1,4 @@
-import { getChibiById } from '../game3d/ChibiCatalog';
+import { getChibiById } from './ChibiCatalog';
 import { getStarPassiveScale } from './FusionDomain';
 
 export type PremiumShopRarity = 'twin' | 'novel';

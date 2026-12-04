@@ -1,4 +1,4 @@
-import { STAGE_PEDESTAL_COUNT } from '../game3d/MineWorldPalette';
+import { STAGE_PEDESTAL_COUNT } from './WorldPalettes';
 import { getEnchantById } from './GameData';
 import type { PlotUnitState } from './GameStateSave';
 import {
@@ -56,7 +56,6 @@ export interface TowerRunContext {
   towerLastSummary: TowerRunSummary | null;
   towerRunMeta: TowerRunMeta;
   getPlotUnitStats(slotIndex: number): { dmg: number } | null;
-  getTapDamage(): number;
   getWeatherGemDropMult(): number;
 }
 
@@ -156,13 +155,6 @@ export function getTowerEffectiveDpsDomain(ctx: TowerRunContext): number {
     total += getTowerUnitEffectiveDpsDomain(ctx, i);
   }
   return total;
-}
-
-export function getTowerEffectiveTapDamageDomain(ctx: TowerRunContext): number {
-  const floor = ctx.towerRun?.floor ?? 1;
-  const def = getTowerFloorDef(floor);
-  const blessingPct = (ctx.towerRun?.blessings ?? []).reduce((s, b) => s + (b.tapBonusPct ?? 0), 0);
-  return Math.max(1, Math.round(ctx.getTapDamage() * def.anomaly.tapMult * (1 + blessingPct)));
 }
 
 function getTowerExtraTimerSec(ctx: Pick<TowerRunContext, 'towerRun'>): number {
@@ -432,7 +424,8 @@ export function rerollTowerBlessingsDomain(
 
 export function hitTowerBossShieldSweetSpotDomain(
   ctx: Pick<TowerRunContext, 'towerRun'>,
-  emit: () => void = () => {}
+  emit: () => void = () => {},
+  shaveSec: number = TOWER_BOSS_SHIELD_SHAVE_SEC
 ): {
   hit: boolean;
   shieldBroken: boolean;
@@ -448,7 +441,8 @@ export function hitTowerBossShieldSweetSpotDomain(
       bossExposeLeft: run?.bossExposeLeft ?? 0,
     };
   }
-  const nextShield = Math.max(0, (run.bossInvulLeft ?? 0) - TOWER_BOSS_SHIELD_SHAVE_SEC);
+  const effectiveShave = Math.max(0.05, shaveSec);
+  const nextShield = Math.max(0, (run.bossInvulLeft ?? 0) - effectiveShave);
   run.bossInvulLeft = nextShield;
   const shieldBroken = nextShield <= 0;
   if (shieldBroken) {
@@ -514,7 +508,7 @@ export function stepTowerTickDomain(
     ctx.towerRun.bossExposeLeft = Math.max(0, (ctx.towerRun.bossExposeLeft ?? 0) - dtSec);
   }
 
-  // Only advance the wave countdown timer; HP drops exclusively from real chibi strikes or player taps.
+  // Only advance the wave countdown timer; HP drops exclusively from real chibi strikes.
   ctx.towerRun.timeLeft = Math.max(0, ctx.towerRun.timeLeft - dtSec);
   if (ctx.towerRun.timeLeft <= 0) {
     const summary = finishTowerRunDomain(ctx, 'timeout', emit);

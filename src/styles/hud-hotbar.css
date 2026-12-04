@@ -46,7 +46,7 @@
       #fde047 100%
     );
     background-size: 28px 28px;
-    animation: mam-hotbar-rail-move 1.6s linear infinite;
+    animation: none;
     pointer-events: none;
   }
 
@@ -63,21 +63,12 @@
     position: relative;
     border-radius: 12px;
     box-shadow: none;
-    transition: transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.14s ease, filter 0.14s ease;
+    transition: none;
   }
 
   .mam-hotbar-slot:hover {
-    transform: scale(0.96) rotate(-1.5deg);
-    filter: brightness(1.08);
+    filter: brightness(1.06);
     z-index: 5;
-  }
-
-  .mam-hotbar-slot:nth-child(even):hover {
-    transform: scale(0.96) rotate(1.5deg);
-  }
-
-  .mam-hotbar-slot:active {
-    transform: scale(0.94);
   }
 
   .mam-hotbar-slot.is-hotbar-selected {
@@ -263,41 +254,10 @@
     }
   }
 
-  /* Glossy sheen pseudo-elements */
-  .mam-sheen-hover:not(.disabled):not(.sold-out):not(:disabled)::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    width: 42%;
-    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.36), transparent);
-    transform: translate3d(-160%, 0, 0) skewX(-22deg);
-    pointer-events: none;
-  }
-
-  .mam-sheen-hover:not(.disabled):not(.sold-out):not(:disabled):hover::after {
-    animation: mamBtnSheen 0.58s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-  }
-
-  .mam-altar-roll-btn:not(.is-empty):not(.is-spinning)::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    width: 36%;
-    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.38), transparent);
-    transform: translate3d(-180%, 0, 0) skewX(-22deg);
-    pointer-events: none;
-    animation: mamBtnSheen 2.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
-  }
-
-  .mam-altar-roll-btn.is-spinning::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    width: 48%;
-    background: linear-gradient(90deg, transparent, rgba(250, 204, 21, 0.42), rgba(255, 255, 255, 0.45), transparent);
-    transform: translate3d(-150%, 0, 0) skewX(-20deg);
-    pointer-events: none;
-    animation: mamSpinSweep 0.72s linear infinite;
+  /* Glossy sheen pseudo-elements (static) */
+  .mam-sheen-hover:not(.disabled):not(.sold-out):not(:disabled)::after,
+  .mam-altar-roll-btn::after {
+    content: none;
   }
 
   /* Bottom-Right Active Potion Pills (2-column upward grid aligned with Backpack) */
@@ -306,7 +266,7 @@
     right: 14px;
     bottom: 14px;
     display: grid;
-    grid-template-columns: repeat(2, 62px);
+    grid-template-columns: repeat(3, 62px);
     gap: 6px;
     align-items: end;
     justify-items: stretch;
@@ -318,11 +278,19 @@
     grid-template-columns: 62px;
   }
 
+  .mam-active-pots.is-double {
+    grid-template-columns: repeat(2, 62px);
+  }
+
   .mam-active-pots.is-empty {
     display: none;
   }
 
-  .mam-active-pots:not(.is-single) > [data-hud-pot]:first-child:nth-last-child(odd) {
+  .mam-active-pots:not(.is-single):not(.is-double) > [data-hud-pot]:first-child:nth-last-child(3n + 1) {
+    grid-column: 3;
+  }
+
+  .mam-active-pots:not(.is-single):not(.is-double) > [data-hud-pot]:first-child:nth-last-child(3n + 2) {
     grid-column: 2;
   }
 
@@ -429,37 +397,50 @@
     }
   }
 
-  .mam-pop-click {
-    animation: mamPopClick 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
-  }
-
-  .mam-pop-selected {
-    animation: mamPopSelected 0.24s cubic-bezier(0.34, 1.56, 0.64, 1);
-  }
-
-  .mam-upgrade-pop {
-    animation: mamUpgradePop 0.34s cubic-bezier(0.34, 1.56, 0.64, 1);
+  .mam-pop-click,
+  .mam-pop-selected,
+  .mam-upgrade-pop,
+  .mam-btn-shake,
+  .mam-backdrop-enter,
+  .mam-modal-enter {
+    animation: none;
   }
 
   .mam-upgrade-ring {
-    position: absolute;
-    inset: -5px;
-    border-radius: 13px;
-    border: 3px solid #67e8f9;
-    pointer-events: none;
-    animation: mamUpgradeRing 0.44s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    display: none;
   }
 
-  .mam-btn-shake {
-    animation: mamBtnShake 0.28s ease-in-out;
-  }
-
-  .mam-backdrop-enter {
-    animation: mamBackdropFadeIn 0.16s ease-out;
-  }
-
-  .mam-modal-enter {
-    animation: mamModalEnter 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  /* Disable animations and transitions inside modals, inspector, and HUD docks (excluding tier/mutation badges) */
+  [data-backdrop='true'],
+  [data-backdrop='true'] *:not(.mam-rarity-badge):not(.mam-rarity-glint):not(.mam-rarity-spark):not(.mam-rarity-sparkle):not(.mam-rarity-label):not(.mam-rarity-text):not(.mam-rarity-emblem):not(.mam-rarity-crest-img):not(.mam-mut-badge):not(.mam-mut-label),
+  [data-backdrop='true'] *:not(.mam-rarity-badge):not(.mam-mut-badge)::before,
+  [data-backdrop='true'] *:not(.mam-rarity-glint)::after,
+  .mam-modal,
+  .mam-modal *:not(.mam-rarity-badge):not(.mam-rarity-glint):not(.mam-rarity-spark):not(.mam-rarity-sparkle):not(.mam-rarity-label):not(.mam-rarity-text):not(.mam-rarity-emblem):not(.mam-rarity-crest-img):not(.mam-mut-badge):not(.mam-mut-label),
+  .mam-modal *:not(.mam-rarity-badge):not(.mam-mut-badge)::before,
+  .mam-modal *:not(.mam-rarity-glint)::after,
+  .mam-inspect-panel,
+  .mam-inspect-panel *:not(.mam-rarity-badge):not(.mam-rarity-glint):not(.mam-rarity-spark):not(.mam-rarity-sparkle):not(.mam-rarity-label):not(.mam-rarity-text):not(.mam-rarity-emblem):not(.mam-rarity-crest-img):not(.mam-mut-badge):not(.mam-mut-label),
+  .mam-inspect-panel *:not(.mam-rarity-badge):not(.mam-mut-badge)::before,
+  .mam-inspect-panel *:not(.mam-rarity-glint)::after,
+  .mam-hotbar-dock,
+  .mam-hotbar-dock *:not(.mam-rarity-badge):not(.mam-rarity-glint):not(.mam-rarity-spark):not(.mam-rarity-sparkle):not(.mam-rarity-label):not(.mam-rarity-text):not(.mam-rarity-emblem):not(.mam-rarity-crest-img):not(.mam-mut-badge):not(.mam-mut-label),
+  .mam-hotbar-dock *:not(.mam-rarity-badge):not(.mam-mut-badge)::before,
+  .mam-hotbar-dock *:not(.mam-rarity-glint)::after,
+  .mam-active-pots,
+  .mam-active-pots *:not(.mam-rarity-badge):not(.mam-mut-badge),
+  [data-hud-dock='true'],
+  [data-hud-dock='true'] *:not(.mam-rarity-badge):not(.mam-rarity-glint):not(.mam-rarity-spark):not(.mam-rarity-sparkle):not(.mam-rarity-label):not(.mam-rarity-text):not(.mam-rarity-emblem):not(.mam-rarity-crest-img):not(.mam-mut-badge):not(.mam-mut-label),
+  [data-hud-dock='true'] *:not(.mam-rarity-badge):not(.mam-mut-badge)::before,
+  [data-hud-dock='true'] *:not(.mam-rarity-glint)::after,
+  [data-hud-weather='true'],
+  [data-hud-weather='true'] *,
+  [data-hud-dps='true'],
+  [data-hud-dps='true'] *,
+  .mam-fever-shell,
+  .mam-fever-shell * {
+    animation: none !important;
+    transition: none !important;
   }
 
   @keyframes mamBackdropFadeIn {
@@ -558,17 +539,21 @@
   #hudRoot[data-hud-pots-above="true"] .mam-active-pots {
     bottom: 108px;
     right: 12px;
-    grid-template-columns: repeat(2, 60px);
+    grid-template-columns: repeat(3, 60px);
   }
 
   #hudRoot[data-hud-pots-above="true"] .mam-active-pots.is-single {
     grid-template-columns: 60px;
   }
 
+  #hudRoot[data-hud-pots-above="true"] .mam-active-pots.is-double {
+    grid-template-columns: repeat(2, 60px);
+  }
+
   #hudRoot[data-hud-compact="true"] .mam-active-pots {
     bottom: 94px;
     right: 8px;
-    grid-template-columns: repeat(2, 56px);
+    grid-template-columns: repeat(3, 56px);
     gap: 5px;
   }
 
@@ -576,15 +561,23 @@
     grid-template-columns: 56px;
   }
 
+  #hudRoot[data-hud-compact="true"] .mam-active-pots.is-double {
+    grid-template-columns: repeat(2, 56px);
+  }
+
   #hudRoot[data-hud-short="true"] .mam-active-pots {
     bottom: 12px;
     right: 10px;
-    grid-template-columns: repeat(2, 58px);
+    grid-template-columns: repeat(3, 58px);
     gap: 5px;
   }
 
   #hudRoot[data-hud-short="true"] .mam-active-pots.is-single {
     grid-template-columns: 58px;
+  }
+
+  #hudRoot[data-hud-short="true"] .mam-active-pots.is-double {
+    grid-template-columns: repeat(2, 58px);
   }
 
   /* Native top-layer Chibi 4-pose Review Dialog */

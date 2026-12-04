@@ -8,7 +8,7 @@ import {
   WorldId,
   WORLDS,
 } from '../game/GameData';
-import { getChibiById } from '../game3d/ChibiCatalog';
+import { getChibiById } from '../game/ChibiCatalog';
 import { GameState } from '../game/GameState';
 import { fmtMoney } from '../game/NumberFormat';
 import { ModalKind, renderModalShell, TW_CLOSE_BTN, TW_SHOP_MODAL_RESP } from './HudShared';

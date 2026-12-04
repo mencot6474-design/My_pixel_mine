@@ -18,12 +18,13 @@ import {
   type OverclockTier,
 } from '../game/OverclockDomain';
 import { WeatherId, WEATHERS } from '../game/WeatherData';
-import { getChibiById } from '../game3d/ChibiCatalog';
+import { getChibiById } from '../game/ChibiCatalog';
 import { enchantDiceIconHtml, gemPotionIconHtml, hudIconHtml, meteorIconHtml, weatherIconHtml } from './HudIcons';
 import { formatCountdownTimer, chibiPortraitHtml, TW_ACTIVE_POT_PILL } from './HudShared';
 
 export interface ActivePotionsDockContent {
   single: boolean;
+  double: boolean;
   empty: boolean;
   key: string;
   html: string;
@@ -45,8 +46,8 @@ export function buildActivePotionsDockContent(
   }
   const rushRem = state.getReturnRushRemainingSec(now);
   const rows: Array<Array<{ def: GemShopItemDef; rem: number }>> = [];
-  for (let i = 0; i < active.length; i += 2) {
-    rows.push(active.slice(i, i + 2));
+  for (let i = 0; i < active.length; i += 3) {
+    rows.push(active.slice(i, i + 3));
   }
   const ordered = rows.reverse().flat();
   const key = `${rushRem > 0 ? `${RETURN_RUSH_BOOST_ID}:` : ''}${ordered.map((x) => x.def.id).join(',')}`;
@@ -56,7 +57,7 @@ export function buildActivePotionsDockContent(
           <div class="${TW_ACTIVE_POT_PILL} !bg-[#fef08a]" style="--pot-color:#f59e0b" data-hud-pot="${RETURN_RUSH_BOOST_ID}" title="Welcome-Back Return Rush • +50% Fever Charge & +25% Speed">
             <div class="w-[28px] h-[28px] shrink-0 rounded-lg bg-[#ff4d2e] border-2 border-[#14111d] text-white flex items-center justify-center text-[15px] font-black @max-[720px]:w-[24px] @max-[720px]:h-[24px]" aria-hidden="true">⚡</div>
             <div class="flex items-center justify-center gap-1">
-              <span class="w-1.5 h-1.5 rounded-full bg-[#ea580c] shrink-0 animate-[mamPotDotPulse_1.4s_ease-in-out_infinite]"></span>
+              <span class="w-1.5 h-1.5 rounded-full bg-[#ea580c] shrink-0"></span>
               <span class="text-[11px] font-black text-[#b45309] tabular-nums leading-none" data-hud-pot-timer="${RETURN_RUSH_BOOST_ID}">${formatWeatherTimer(rushRem)}</span>
             </div>
           </div>
@@ -70,7 +71,7 @@ export function buildActivePotionsDockContent(
           <div class="${TW_ACTIVE_POT_PILL}" style="--pot-color:${def.color}" data-hud-pot="${def.id}" title="${def.name} • ${def.effectText}">
             <div class="w-[28px] h-[28px] shrink-0 flex items-center justify-center @max-[720px]:w-[24px] @max-[720px]:h-[24px]">${gemPotionIconHtml(def.id, 28, def.name, def.color)}</div>
             <div class="flex items-center justify-center gap-1">
-              <span class="w-1.5 h-1.5 rounded-full bg-[#16a34a] shrink-0 animate-[mamPotDotPulse_1.4s_ease-in-out_infinite]"></span>
+              <span class="w-1.5 h-1.5 rounded-full bg-[#16a34a] shrink-0"></span>
               <span class="text-[11px] font-black text-[#059669] tabular-nums leading-none" data-hud-pot-timer="${def.id}">${formatWeatherTimer(rem)}</span>
             </div>
           </div>
@@ -80,6 +81,7 @@ export function buildActivePotionsDockContent(
   const totalCount = ordered.length + (rushRem > 0 ? 1 : 0);
   return {
     single: totalCount === 1,
+    double: totalCount === 2,
     empty: totalCount === 0,
     key,
     html,
@@ -359,7 +361,6 @@ export function buildDpsMeterInnerHtml(state: GameState, dpsMeterOpen: boolean):
             </span>
             <div class="flex items-center gap-1 shrink-0">
               <span class="mam-pill bg-[#bae6fd] text-[#0369a1]">${fmtShort(total)}/s</span>
-              <span class="mam-pill bg-[#fde047] text-[#14111d]">Tap ${fmtShort(bd.tapDamage)}</span>
             </div>
           </div>
           ${
@@ -412,8 +413,6 @@ export function buildDpsMeterInnerHtml(state: GameState, dpsMeterOpen: boolean):
         <span class="mam-dps-emblem" aria-hidden="true">${DPS_SWORD_SVG}</span>
         <span class="flex-1 min-w-0 flex items-center justify-center gap-1 text-center">
           <span class="text-[#0284c7] truncate">${fmtShort(total)}/s</span>
-          <span class="w-1 h-1 rounded-full bg-[#94a3b8] shrink-0"></span>
-          <span class="text-[#d97706] shrink-0">Tap ${fmtShort(bd.tapDamage)}</span>
         </span>
         <span class="shrink-0 opacity-90" data-dps-chevron="${dpsMeterOpen ? 'down' : 'up'}">${dpsMeterOpen ? DPS_CHEVRON_DOWN : DPS_CHEVRON_UP}</span>
       </button>
@@ -488,8 +487,8 @@ export class WeatherDpsHudUi {
   }
 
   public renderActivePotionsDock(now = Date.now()): string {
-    const { single, empty, key, html } = buildActivePotionsDockContent(this.state, now);
-    const cls = `mam-active-pots${single ? ' is-single' : ''}${empty ? ' is-empty' : ''}`;
+    const { single, double, empty, key, html } = buildActivePotionsDockContent(this.state, now);
+    const cls = `mam-active-pots${single ? ' is-single' : ''}${double ? ' is-double' : ''}${empty ? ' is-empty' : ''}`;
     return `<div class="${cls}" data-active-pots="true" data-pots-key="${key}">${html}</div>`;
   }
 
@@ -586,6 +585,7 @@ export class WeatherDpsHudUi {
     if (!dock) return;
     const next = buildActivePotionsDockContent(this.state, now);
     dock.classList.toggle('is-single', next.single);
+    dock.classList.toggle('is-double', next.double);
     dock.classList.toggle('is-empty', next.empty);
     if (dock.dataset.potsKey !== next.key) {
       dock.dataset.potsKey = next.key;
@@ -623,7 +623,7 @@ export class WeatherDpsHudUi {
     if (!host) return;
     const snap = this.state.getOverclockSnapshot(now);
     const key = snap.active
-      ? `active:${snap.tier}:${Math.round(snap.chargePct)}:${snap.remainingSec.toFixed(1)}:${snap.encoreRemaining}/${snap.encoreTotal}`
+      ? `active:${snap.tier}:${Math.round(snap.chargePct)}:${snap.remainingSec.toFixed(1)}`
       : `charge:${Math.round(snap.chargePct)}`;
     if (host.dataset.ocKey === key) return;
     host.dataset.ocKey = key;
@@ -651,12 +651,7 @@ export class WeatherDpsHudUi {
     titleEl.textContent = snap.active ? buffs.label : 'OVERCLOCK FEVER';
     titleEl.className = OVERCLOCK_TITLE_CLASS;
 
-    const valText =
-      snap.active && tier === 3 && snap.encoreTotal > 0
-        ? `ENCORE ${snap.encoreRemaining}/${snap.encoreTotal}`
-        : snap.active
-          ? `${snap.remainingSec.toFixed(1)}s`
-          : `${pct}%`;
+    const valText = snap.active ? `${snap.remainingSec.toFixed(1)}s` : `${pct}%`;
     valEl.textContent = valText;
     valEl.className = getOverclockValueClass(snap.active, tier);
 
@@ -690,7 +685,6 @@ function buildOverclockBadgesInnerHtml(tier: 0 | OverclockTier): string {
   const orePct = Math.round((buffs.dropMult - 1) * 100);
   return `
     <span class="mam-pill-xs bg-[#fde047] text-[#14111d] uppercase">${buffs.chibiDmgMult}x DMG</span>
-    <span class="mam-pill-xs bg-[#f9a8d4] text-[#14111d] uppercase">${buffs.tapMult}x TAP</span>
     <span class="mam-pill-xs bg-[#7dd3fc] text-[#14111d] uppercase">+${orePct}% ORE</span>
   `;
 }
@@ -699,7 +693,7 @@ const OVERCLOCK_TICKS_HTML = '<div class="mam-fever-ticks" aria-hidden="true">' 
 
 export function buildOverclockGaugeInnerHtml(
   snap: Pick<OverclockSnapshot, 'active' | 'chargePct' | 'remainingSec' | 'durationSec'> &
-    Partial<Pick<OverclockSnapshot, 'tier' | 'encoreTotal' | 'encoreRemaining' | 'encoreCompleted'>>
+    Partial<Pick<OverclockSnapshot, 'tier'>>
 ): string {
   const pct = Math.max(0, Math.min(100, Math.round(snap.chargePct)));
   const tier: 0 | OverclockTier = snap.active ? (snap.tier === 2 || snap.tier === 3 ? snap.tier : 1) : 0;
@@ -708,14 +702,7 @@ export function buildOverclockGaugeInnerHtml(
   const shellCls = snap.active ? `mam-fever-shell is-active${tierCls}` : 'mam-fever-shell';
   const stateAttr = snap.active ? 'active' : 'charging';
   const titleText = snap.active ? buffs.label : 'OVERCLOCK FEVER';
-  const encoreTotal = snap.encoreTotal ?? 0;
-  const encoreRemaining = snap.encoreRemaining ?? 0;
-  const valText =
-    snap.active && tier === 3 && encoreTotal > 0
-      ? `ENCORE ${encoreRemaining}/${encoreTotal}`
-      : snap.active
-        ? `${snap.remainingSec.toFixed(1)}s`
-        : `${pct}%`;
+  const valText = snap.active ? `${snap.remainingSec.toFixed(1)}s` : `${pct}%`;
 
   return `
     <div class="${shellCls}" data-overclock-state="${stateAttr}" data-overclock-tier="${tier}">

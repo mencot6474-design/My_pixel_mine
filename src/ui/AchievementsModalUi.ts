@@ -156,7 +156,7 @@ export class AchievementsModalUi {
     const bonusPct = Math.round(this.state.getAchievementAllDmgBonus() * 100);
     const entries: Array<{ label: string; value: string; accent: string }> = [
       { label: 'Total Ores Mined', value: fmtInt(stats.oresBroken), accent: 'text-[#0284c7]' },
-      { label: 'Critical Taps Landed', value: fmtInt(stats.critTaps), accent: 'text-[#ca8a04]' },
+      { label: 'Critical Strikes Landed', value: fmtInt(stats.critTaps), accent: 'text-[#ca8a04]' },
       { label: 'Highest Critical Hit', value: fmtShort(stats.highestCrit), accent: 'text-[#ea580c]' },
       { label: 'Overclock Fever Triggers', value: fmtInt(stats.overclockTriggers), accent: 'text-[#d97706]' },
       { label: 'Best Gem Tower Floor', value: `Floor ${fmtInt(this.state.towerBestFloor)}`, accent: 'text-[#9333ea]' },

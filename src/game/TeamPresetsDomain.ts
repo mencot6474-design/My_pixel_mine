@@ -1,4 +1,4 @@
-import { STAGE_PEDESTAL_COUNT } from '../game3d/MineWorldPalette';
+import { STAGE_PEDESTAL_COUNT } from './WorldPalettes';
 import {
   createEmptyTeamPresets,
   isTeamPresetPopulated,

@@ -1,5 +1,5 @@
 import { audio } from '../audio/AudioManager';
-import { CHIBI_CATALOG, ChibiDef, getChibiById } from '../game3d/ChibiCatalog';
+import { CHIBI_CATALOG, ChibiDef, getChibiById } from '../game/ChibiCatalog';
 import {
   GEM_SHOP_ITEMS,
   getChibiStarTier,

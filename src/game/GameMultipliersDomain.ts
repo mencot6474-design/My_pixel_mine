@@ -1,4 +1,4 @@
-import { BASE_PIT_NODE_COUNT, MAX_PIT_NODE_COUNT } from '../game3d/MineWorldPalette';
+import { BASE_PIT_NODE_COUNT, MAX_PIT_NODE_COUNT } from './WorldPalettes';
 import {
   getMinersByWorld,
   getOreById,
@@ -83,35 +83,6 @@ export function getWorldIndexProgressDomain(
   }
   const pct = total > 0 ? Math.round((found / total) * 100) : 0;
   return { found, total, pct };
-}
-
-export function getTapDamageDomain(
-  ctx: GameMultipliersContext,
-  nowMs = Date.now(),
-  includeOverclock = true
-): number {
-  const tapMult =
-    1 +
-    ctx.getActiveIndexPassiveBonuses().allDmgPct +
-    ctx.getAchievementAllDmgBonus();
-  const tier: 0 | OverclockTier = !includeOverclock
-    ? 0
-    : ctx.getOverclockTier
-      ? ctx.getOverclockTier(nowMs)
-      : ctx.isOverclockActive(nowMs)
-        ? 1
-        : 0;
-  const overclockMult = getOverclockTierBuffs(tier).tapMult;
-  const basePlotShare = Math.round((ctx.getBasePlotDps ? ctx.getBasePlotDps() : 0) * 0.03);
-  const preOverclock = Math.max(
-    1,
-    Math.round(
-      (20 + ctx.getActiveResearchBonus('tapDamageFlat') + basePlotShare) *
-        tapMult *
-        ctx.getWeatherDamageMult()
-    )
-  );
-  return Math.max(1, Math.round(preOverclock * overclockMult));
 }
 
 export function getMaxChestCapacityDomain(ctx: GameMultipliersContext): number {

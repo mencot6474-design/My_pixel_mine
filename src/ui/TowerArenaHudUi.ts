@@ -1,5 +1,5 @@
 import { audio } from '../audio/AudioManager';
-import { getChibiById } from '../game3d/ChibiCatalog';
+import { getChibiById } from '../game/ChibiCatalog';
 import { GameState } from '../game/GameState';
 import { fmtInt, fmtShort } from '../game/NumberFormat';
 import {
@@ -94,7 +94,6 @@ export class TowerArenaHudUi {
     const hpPct = run.maxHp > 0 ? Math.max(0, Math.min(100, (run.hp / run.maxHp) * 100)) : 0;
     const timerDanger = run.timeLeft <= 5;
     const effDps = this.state.getTowerEffectiveDps();
-    const effTap = this.state.getTowerEffectiveTapDamage();
     const aliveOres = run.waveOres.filter((o) => o.alive).length;
 
     const totalBlessings = run.blessings.length;
@@ -299,7 +298,7 @@ export class TowerArenaHudUi {
     const hpLabel = `${fmtShort(Math.ceil(run.hp))} / ${fmtShort(run.maxHp)} HP (${hpPctLabel}%)`;
     const bossShieldBadge = run.isBossWave
       ? invulLeft > 0
-        ? `<span class="mam-tower-status-pill bg-[#bae6fd] text-[#14111d] animate-pulse" data-tower-boss-shield="true" data-shield-mode="shield">${BATTLE_SHIELD_SVG}<span data-tower-shield-label="true">SHIELD ${invulLeft.toFixed(1)}s • TAP RING!</span></span>`
+        ? `<span class="mam-tower-status-pill bg-[#bae6fd] text-[#14111d] animate-pulse" data-tower-boss-shield="true" data-shield-mode="shield">${BATTLE_SHIELD_SVG}<span data-tower-shield-label="true">SHIELD ${invulLeft.toFixed(1)}s</span></span>`
         : exposeLeft > 0
           ? `<span class="mam-tower-status-pill bg-[#fde047] text-[#14111d]" data-tower-boss-shield="true" data-shield-mode="exposed">${BATTLE_BOLT_SVG}<span data-tower-shield-label="true">EXPOSED +50% ${exposeLeft.toFixed(1)}s</span></span>`
           : `<span class="mam-tower-status-pill bg-[#fecdd3] text-[#881337]" data-tower-boss-shield="true" data-shield-mode="vuln">${BATTLE_BOLT_SVG}<span data-tower-shield-label="true">VULNERABLE</span></span>`
@@ -401,7 +400,7 @@ export class TowerArenaHudUi {
 
       <div class="mam-battle-dock absolute bottom-3 left-1/2 -translate-x-1/2 w-[min(820px,calc(100%-24px))] px-3 py-2 flex flex-col gap-1.5 pointer-events-auto z-20">
         ${blessingsPopoverHtml}
-        <div class="w-full grid grid-cols-7 @max-[720px]:grid-cols-4 gap-1.5">
+        <div class="w-full grid grid-cols-6 @max-[720px]:grid-cols-3 gap-1.5">
           <div class="mam-battle-stat-cell bg-[#fce7f3]">
             <span class="mam-battle-stat-label text-[#9d174d]">Run Gems</span>
             <span class="mam-battle-stat-val text-[#14111d]" data-tower-run-gems="true">+${fmtInt(run.gemsEarned)}</span>
@@ -417,10 +416,6 @@ export class TowerArenaHudUi {
           <div class="mam-battle-stat-cell bg-[#e0f2fe]">
             <span class="mam-battle-stat-label text-[#0369a1]">Team DPS</span>
             <span class="mam-battle-stat-val text-[#14111d]">${fmtShort(effDps)}/s</span>
-          </div>
-          <div class="mam-battle-stat-cell bg-[#dcfce7]">
-            <span class="mam-battle-stat-label text-[#15803d]">Tap DMG</span>
-            <span class="mam-battle-stat-val text-[#14111d]">${fmtShort(effTap)}</span>
           </div>
           <div class="mam-battle-stat-cell bg-[#ffedd5]">
             <span class="mam-battle-stat-label text-[#9a3412]">Streak</span>
@@ -493,7 +488,7 @@ export class TowerArenaHudUi {
       const nextMode = invulLeft > 0 ? 'shield' : exposeLeft > 0 ? 'exposed' : 'vuln';
       if (invulLeft > 0) {
         shieldBadge.className = 'mam-tower-status-pill bg-[#bae6fd] text-[#14111d] animate-pulse';
-        const txt = `SHIELD ${invulLeft.toFixed(1)}s • TAP RING!`;
+        const txt = `SHIELD ${invulLeft.toFixed(1)}s`;
         if (shieldBadge.dataset.shieldMode !== nextMode) {
           shieldBadge.dataset.shieldMode = nextMode;
           shieldBadge.innerHTML = `${BATTLE_SHIELD_SVG}<span data-tower-shield-label="true">${txt}</span>`;

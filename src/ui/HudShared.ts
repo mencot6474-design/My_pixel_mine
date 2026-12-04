@@ -2,8 +2,8 @@ import { assetUrl } from '../game/AssetUrl';
 import { EnchantDef, getEnchantById, ItemRarity, RARITY_BORDER } from '../game/GameData';
 import { GameState } from '../game/GameState';
 import { fmtInt } from '../game/NumberFormat';
-import { ChibiDef } from '../game3d/ChibiCatalog';
-import type { PlotLabelInfo } from '../game3d/PlotPedestal3D';
+import { ChibiDef } from '../game/ChibiCatalog';
+import type { PlotLabelInfo } from '../game/StageContract';
 import { enchantAuraIconHtml, hudIconHtml } from './HudIcons';
 
 export interface PlotDropOps {
@@ -209,17 +209,17 @@ export const TW_SHOP_DOCK_BTN_BASE =
 export const TW_SHOP_BUY_BTN =
   'mam-sheen-hover relative overflow-hidden mt-auto w-full h-[34px] shrink-0 rounded-xl border-2 border-[#14111d] bg-[#2ee59d] shadow-none text-[#14111d] text-[13px] font-black cursor-pointer transition-[transform,filter] duration-150 ease-out [&:not(.disabled):not(.sold-out)]:hover:brightness-105 [&:not(.disabled):not(.sold-out)]:active:scale-95 [&.disabled]:bg-[#e2e8f0] [&.disabled]:bg-none [&.disabled]:border-[#94a3b8] [&.disabled]:shadow-none [&.disabled]:text-[#64748b] [&.disabled]:active:scale-[0.97] [&.sold-out]:bg-[#ff3b5c] [&.sold-out]:text-white [&.sold-out]:border-[#14111d] [&.sold-out]:shadow-none [&.sold-out]:active:scale-[0.97]';
 export const TW_SHOP_SIGN_BASE =
-  'absolute -translate-x-1/2 translate-y-[calc(-100%-10px)] pointer-events-auto px-3 py-[5px] rounded-xl border-[2.5px] border-[#14111d] bg-[#fff8e7] text-[#14111d] text-center whitespace-nowrap cursor-pointer transition-[transform,filter] duration-150 ease-out hover:scale-[1.04] hover:brightness-105 active:scale-95';
+  'group absolute left-0 top-0 pointer-events-auto cursor-pointer select-none bg-transparent border-0 p-0 hover:z-20 focus-visible:z-20 focus-visible:outline-none';
 export const TW_INSPECT_ARROW =
-  'absolute top-[48%] -translate-y-1/2 w-10 h-10 rounded-xl border-[2.5px] border-[#14111d] bg-[#fff8e7] shadow-none text-[#14111d] text-[22px] font-black cursor-pointer flex items-center justify-center transition-[transform,filter] duration-150 ease-out hover:scale-[1.06] hover:bg-[#fde047] active:scale-[0.93]';
+  'w-10 h-10 @max-[720px]:w-9 @max-[720px]:h-9 shrink-0 rounded-xl border-[2.5px] border-[#14111d] bg-[#fff8e7] shadow-none text-[#14111d] text-[22px] font-black cursor-pointer flex items-center justify-center transition-[transform,filter] duration-150 ease-out hover:scale-[1.06] hover:bg-[#fde047] active:scale-[0.93]';
 export const TW_INSPECT_TAB =
-  'h-10 @max-[920px]:h-9 rounded-xl border-[2.5px] border-[#14111d] bg-[#fcecc8] shadow-none text-[#14111d] text-[15px] @max-[920px]:text-[13px] font-black inline-flex items-center justify-center gap-1.5 cursor-pointer transition-[transform,filter] duration-150 ease-out hover:bg-[#fde047] active:scale-95 [&.active]:bg-[#2ee59d] [&.active]:border-[#14111d] [&.active]:text-[#14111d]';
+  'h-10 @max-[720px]:h-9 rounded-xl border-[2.5px] border-[#14111d] bg-[#fcecc8] shadow-none text-[#14111d] text-[14px] @max-[720px]:text-[12px] font-black inline-flex items-center justify-center gap-1.5 @max-[720px]:gap-1 px-1.5 cursor-pointer transition-[transform,filter] duration-150 ease-out hover:bg-[#fde047] active:scale-95 [&.active]:bg-[#2ee59d] [&.active]:border-[#14111d] [&.active]:text-[#14111d]';
 export const TW_STAT_CARD =
-  'flex-1 min-w-[190px] @max-[920px]:min-w-[155px] px-3 py-2.5 rounded-xl bg-[#ffffff] border-2 border-[#14111d] shadow-none flex flex-col items-center gap-1.5 text-[#14111d]';
+  'w-full px-3.5 py-2.5 rounded-2xl bg-[#ffffff] border-2 border-[#14111d] shadow-none flex items-center justify-between gap-3 @max-[560px]:flex-col @max-[560px]:items-stretch text-[#14111d]';
 export const TW_STAT_BTN =
-  'w-full h-[34px] rounded-xl border-2 border-[#14111d] bg-[#2ee59d] shadow-none text-[#14111d] text-[14px] font-black cursor-pointer transition-[transform,filter] duration-150 ease-out [&:not(.maxed)]:hover:brightness-105 [&:not(.maxed)]:active:scale-[0.97] [&.maxed]:border-[#14111d] [&.maxed]:bg-[#fde047] [&.maxed]:text-[#14111d] [&.maxed]:cursor-default';
+  'min-w-[126px] @max-[560px]:w-full h-[36px] px-3.5 rounded-xl border-2 border-[#14111d] bg-[#2ee59d] shadow-none text-[#14111d] text-[13.5px] font-black cursor-pointer shrink-0 transition-[transform,filter] duration-150 ease-out [&:not(.maxed)]:hover:brightness-105 [&:not(.maxed)]:active:scale-[0.97] [&.maxed]:border-[#14111d] [&.maxed]:bg-[#fde047] [&.maxed]:text-[#14111d] [&.maxed]:cursor-default';
 export const TW_STRIP_CARD =
-  'mam-strip-card relative min-w-[86px] w-[86px] h-[86px] rounded-xl flex flex-col items-center justify-between p-1 cursor-pointer [&.equipped]:ring-[3px] [&.equipped]:ring-inset [&.equipped]:ring-[#16a34a]';
+  'mam-strip-card relative rounded-xl flex flex-col items-center justify-between p-1.5 cursor-pointer [&.equipped]:ring-[3px] [&.equipped]:ring-inset [&.equipped]:ring-[#16a34a]';
 export const TW_ALTAR_ROLL_BTN =
   'mam-altar-roll-btn relative overflow-hidden w-[280px] max-w-full h-[46px] rounded-2xl border-[3px] border-[#14111d] bg-[#2ee59d] shadow-none text-[#14111d] text-[20px] font-black cursor-pointer transition-[transform,filter,opacity] duration-150 ease-out [&:not(.is-empty):not(.is-spinning)]:hover:brightness-105 [&:not(.is-empty):not(.is-spinning)]:active:scale-[0.96] [&.is-empty]:bg-[#ff3b5c] [&.is-empty]:text-white [&.is-spinning]:bg-[#a855f7] [&.is-spinning]:text-white [&.is-spinning]:cursor-not-allowed [&.is-spinning]:pointer-events-none [&.is-spinning]:opacity-95';
 export const TW_ALTAR_AUTO_BTN =

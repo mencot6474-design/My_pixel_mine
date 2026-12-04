@@ -1,5 +1,5 @@
 import { audio } from '../audio/AudioManager';
-import { getChibiById } from '../game3d/ChibiCatalog';
+import { getChibiById } from '../game/ChibiCatalog';
 import { assetUrl } from '../game/AssetUrl';
 import { WORLDS } from '../game/GameData';
 import { GameState } from '../game/GameState';
@@ -56,7 +56,6 @@ export class TowerUi {
     const globalBonusPct = Math.round(getGlobalGemGainBonus(this.state.towerBestFloor) * 100);
     const globalMult = 1 + getGlobalGemGainBonus(this.state.towerBestFloor);
     const teamDps = this.state.getTotalPlotDps();
-    const tapDmg = this.state.getTapDamage();
     const placedCount = this.state.plotMiners.filter(Boolean).length;
     const summary = this.state.towerLastSummary;
     const pity = Math.max(0, Math.min(TOWER_DICE_PITY_MAX - 1, this.state.towerDicePity ?? 0));
@@ -350,7 +349,7 @@ export class TowerUi {
               data-tower-right-tab="milestones"
             >Milestones (${TOWER_MILESTONES.filter((m) => this.state.towerBestFloor >= m.floor).length}/${TOWER_MILESTONES.length})</button>
           </div>
-          ${this.renderRightSidebarBody(placedCount, teamDps, tapDmg, globalBonusPct, milestonesHtml)}
+          ${this.renderRightSidebarBody(placedCount, teamDps, globalBonusPct, milestonesHtml)}
         </div>
       </div>
     `;
@@ -368,7 +367,6 @@ export class TowerUi {
   private renderRightSidebarBody(
     placedCount: number,
     teamDps: number,
-    tapDmg: number,
     globalBonusPct: number,
     milestonesHtml: string
   ): string {
@@ -426,7 +424,7 @@ export class TowerUi {
     return `
       <div class="flex flex-col gap-2.5">
         <div class="text-[11px] font-black uppercase tracking-wider text-[#7c3aed]">Combat Readiness</div>
-        <div class="grid grid-cols-2 gap-1.5">
+        <div class="grid grid-cols-3 gap-1.5">
           <div class="rounded-xl border-2 border-[#14111d] bg-[#fcecc8] px-2.5 py-1.5">
             <div class="text-[9.5px] font-black text-[#64748b]">ACTIVE MINERS</div>
             <div class="text-[13.5px] font-black text-[#14111d]">${placedCount}/5</div>
@@ -434,10 +432,6 @@ export class TowerUi {
           <div class="rounded-xl border-2 border-[#14111d] bg-[#fcecc8] px-2.5 py-1.5">
             <div class="text-[9.5px] font-black text-[#64748b]">TEAM DPS</div>
             <div class="text-[13.5px] font-black text-[#0284c7]">${fmtShort(teamDps)}/s</div>
-          </div>
-          <div class="rounded-xl border-2 border-[#14111d] bg-[#fcecc8] px-2.5 py-1.5">
-            <div class="text-[9.5px] font-black text-[#64748b]">TAP DAMAGE</div>
-            <div class="text-[13.5px] font-black text-[#15803d]">${fmtShort(tapDmg)}</div>
           </div>
           <div class="rounded-xl border-2 border-[#14111d] bg-[#fcecc8] px-2.5 py-1.5">
             <div class="text-[9.5px] font-black text-[#64748b]">GLOBAL GEM BONUS</div>

@@ -1,6 +1,6 @@
 import { assetUrl } from '../game/AssetUrl';
-import type { SceneMode } from '../game3d/MineScene3D';
-import type { OreVariantKey } from '../game3d/MineWorldPalette';
+import type { SceneMode } from '../game/StageContract';
+import type { OreVariantKey } from '../game/WorldPalettes';
 
 export type BgmKind = 'mine' | 'shop' | 'tower' | 'boss';
 

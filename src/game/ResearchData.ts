@@ -17,7 +17,9 @@ import {
 export type ResearchTreeId = 'core' | WorldId;
 
 export type ResearchEffectType =
-  | 'tapDamageFlat'
+  | 'chibiCritChancePct'
+  | 'chibiCritDmgPct'
+  | 'feverChargePct'
   | 'minerDmgPct'
   | 'oreOutputPct'
   | 'denseOreScale'
@@ -198,8 +200,12 @@ export function formatNodeEffectLine(node: ResearchNodeDef, level: number): stri
   const pct = Math.round(total * 100);
   const pctStr = pct >= 1000 ? fmtBonusNumber(pct) : String(pct);
   switch (node.effectType) {
-    case 'tapDamageFlat':
-      return `+${fmtBonusNumber(total)} tap damage`;
+    case 'chibiCritChancePct':
+      return `+${(total * 100).toFixed(1).replace(/\.0$/, '')}% Chibi crit chance`;
+    case 'chibiCritDmgPct':
+      return `+${pctStr}% Chibi crit DMG`;
+    case 'feverChargePct':
+      return `+${pctStr}% Fever charge rate`;
     case 'minerDmgPct':
       return `+${pctStr}% miner damage`;
     case 'oreOutputPct':
@@ -234,99 +240,99 @@ export function getNodeNextCost(node: ResearchNodeDef, currentLevel: number): nu
 }
 
 // ============================================================================
-// CORE (Global across all worlds — sole source of tap damage across Worlds 1-6)
+// CORE (Global across all worlds — Chibi combat mastery, economy & Fever tempo)
 // ============================================================================
 const CORE_NODES: readonly ResearchNodeDef[] = [
-  // Col 0: Global Tap Mastery (Strike I–VI)
+  // Col 0: Global Chibi Mastery & Fever Tempo
   {
-    id: 'core-strike-1',
+    id: 'core-tempo-1',
     treeId: 'core',
-    name: 'Strike I',
+    name: 'Swift Surge',
     maxLevel: 5,
     row: 0,
     col: 0,
     requires: [],
-    icon: 'strike',
-    effectType: 'tapDamageFlat',
-    perLevel: 600,
+    icon: 'speedPlay',
+    effectType: 'respawnSpeedPct',
+    perLevel: 0.12,
     baseCost: 120,
     costMult: 2.0,
-    descTemplate: 'Permanent tap damage active across all worlds.',
+    descTemplate: 'Rocks respawn faster across all mining worlds.',
   },
   {
-    id: 'core-strike-2',
+    id: 'core-crit-1',
     treeId: 'core',
-    name: 'Strike II',
+    name: 'Precision Aura',
     maxLevel: 5,
     row: 1,
     col: 0,
-    requires: ['core-strike-1'],
-    icon: 'strike',
-    effectType: 'tapDamageFlat',
-    perLevel: 120_000,
+    requires: ['core-tempo-1'],
+    icon: 'crack',
+    effectType: 'chibiCritChancePct',
+    perLevel: 0.02,
     baseCost: 12_000,
     costMult: 2.1,
-    descTemplate: 'Heavy tap mastery scaled for Crystal Caves.',
+    descTemplate: 'Boosts Chibi critical strike chance across all worlds.',
   },
   {
-    id: 'core-strike-3',
+    id: 'core-gems-1',
     treeId: 'core',
-    name: 'Strike III',
+    name: 'Gem Resonance',
     maxLevel: 5,
     row: 2,
     col: 0,
-    requires: ['core-strike-2'],
-    icon: 'strike',
-    effectType: 'tapDamageFlat',
-    perLevel: 12_000_000,
+    requires: ['core-crit-1'],
+    icon: 'gemGain',
+    effectType: 'gemGainPct',
+    perLevel: 0.1,
     baseCost: 2_200_000,
     costMult: 2.2,
-    descTemplate: 'Molten tap force scaled for Magma Hollows.',
+    descTemplate: 'Increases Gems earned from rocks across all worlds.',
   },
   {
-    id: 'core-strike-4',
+    id: 'core-critdmg-1',
     treeId: 'core',
-    name: 'Strike IV',
+    name: 'Shatter Force',
     maxLevel: 5,
     row: 3,
     col: 0,
-    requires: ['core-strike-3'],
-    icon: 'strike',
-    effectType: 'tapDamageFlat',
-    perLevel: 1_000_000_000,
+    requires: ['core-gems-1'],
+    icon: 'pickaxePower',
+    effectType: 'chibiCritDmgPct',
+    perLevel: 0.25,
     baseCost: 350_000_000,
     costMult: 2.35,
-    descTemplate: 'Runic impact force tuned for Ancient Ruins.',
+    descTemplate: 'Amplifies Chibi critical strike damage globally.',
   },
   {
-    id: 'core-strike-5',
+    id: 'core-fever-1',
     treeId: 'core',
-    name: 'Strike V',
+    name: 'Overclock Dynamo',
     maxLevel: 5,
     row: 4,
     col: 0,
-    requires: ['core-strike-4'],
-    icon: 'strike',
-    effectType: 'tapDamageFlat',
-    perLevel: 75_000_000_000,
+    requires: ['core-critdmg-1'],
+    icon: 'geode',
+    effectType: 'feverChargePct',
+    perLevel: 0.15,
     baseCost: 35_000_000_000,
     costMult: 2.45,
-    descTemplate: 'Void-infused impact tuned for Voidreach.',
+    descTemplate: 'Charges Overclock Fever gauge faster across all mines.',
   },
   {
-    id: 'core-strike-6',
+    id: 'core-apex-dmg-1',
     treeId: 'core',
-    name: 'Strike VI',
+    name: 'Sovereign Might',
     maxLevel: 5,
     row: 5,
     col: 0,
-    requires: ['core-strike-5'],
-    icon: 'strike',
-    effectType: 'tapDamageFlat',
-    perLevel: 6_000_000_000_000,
+    requires: ['core-fever-1'],
+    icon: 'worldMastery',
+    effectType: 'minerDmgPct',
+    perLevel: 3.5,
     baseCost: 5_000_000_000_000,
     costMult: 2.35,
-    descTemplate: 'Apex Starwell tap mastery across every world.',
+    descTemplate: 'Apex global Chibi miner DPS surge across every world.',
   },
 
   // Col 1: Global Utility & Chibi Synergy Branch
@@ -337,7 +343,7 @@ const CORE_NODES: readonly ResearchNodeDef[] = [
     maxLevel: 5,
     row: 1,
     col: 1,
-    requires: ['core-strike-1'],
+    requires: ['core-tempo-1'],
     icon: 'oreVein',
     effectType: 'findChancePct',
     perLevel: 0.08,

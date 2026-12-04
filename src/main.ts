@@ -3,13 +3,7 @@ import './styles/hud.css';
 import { audio } from './audio/AudioManager';
 import { gameSettings, type GameSettingsData } from './game/GameSettings';
 import { GameState } from './game/GameState';
-import {
-  OVERCLOCK_CHIBI_METEOR_CHARGE,
-  OVERCLOCK_METEOR_TAP_MULT,
-  OVERCLOCK_PERFECT_EXTEND_SEC,
-  OVERCLOCK_SWEET_SPOT_CHARGE,
-  OVERCLOCK_TAP_CHARGE,
-} from './game/OverclockDomain';
+import { OVERCLOCK_CHIBI_METEOR_CHARGE } from './game/OverclockDomain';
 import { WORLDS } from './game/GameData';
 import {
   PIT_EVENT_DEFS,
@@ -18,18 +12,12 @@ import {
   rollPitEventKind,
   type PitEventKind,
 } from './game/PitEventsDomain';
-import {
-  TAP_COMBO_WINDOW_MS,
-  getTapComboTier,
-  stepTapCombo,
-  type TapComboState,
-} from './game/TapComboHelper';
 import { getWeatherById, type WeatherId } from './game/WeatherData';
-import { CHIBI_CATALOG, getChibiById } from './game3d/ChibiCatalog';
-import { init3dHudIcons } from './game3d/HudIcon3DRenderer';
-import { MineScene3D } from './game3d/MineScene3D';
-import { computeMeteorDynamicHp } from './game3d/OrePit3D';
-import { STAGE_PEDESTAL_COUNT, WORLD_PALETTES } from './game3d/MineWorldPalette';
+import { CHIBI_CATALOG, getChibiById } from './game/ChibiCatalog';
+import { computeMeteorDynamicHp } from './game/PitDomain';
+import type { IMineStage, MineSceneCallbacks } from './game/StageContract';
+import { STAGE_PEDESTAL_COUNT, WORLD_PALETTES } from './game/WorldPalettes';
+import { MineStage2D } from './game2d/MineStage2D';
 import {
   cgBindAdLifecycle,
   cgBindAudioMuteListener,
@@ -41,110 +29,30 @@ import {
   isAdPlaying,
 } from './sdk/crazygames';
 import { GameHud } from './ui/GameHud';
-import { triggerPerfectStrikeFlash } from './ui/LootVacuumFx';
 
 async function bootstrap(): Promise<void> {
   window.addEventListener('contextmenu', (e) => e.preventDefault());
   await cgInit();
   cgBindAudioMuteListener((muted) => audio.setPortalMuted(muted));
   cgLoadingStart();
-  init3dHudIcons();
 
-  const pickaxeComboEl = document.createElement('div');
-  pickaxeComboEl.id = 'mamPickaxeCombo';
-  pickaxeComboEl.className = 'mam-pickaxe-combo tier-cool';
-  pickaxeComboEl.style.display = 'none';
-  pickaxeComboEl.style.setProperty('--combo-ms', `${TAP_COMBO_WINDOW_MS}ms`);
-  document.body.appendChild(pickaxeComboEl);
-
-  const threeRoot = document.getElementById('threeRoot');
+  const stageRoot = document.getElementById('stageRoot');
   const hudRoot = document.getElementById('hudRoot');
-  if (!threeRoot || !hudRoot) return;
-
-  let tapComboState: TapComboState = { count: 0, lastTapAtMs: 0 };
-  let tapComboExpireTimer: number | null = null;
-  const resetTapCombo = (): void => {
-    tapComboState = { count: 0, lastTapAtMs: 0 };
-    if (tapComboExpireTimer !== null) {
-      window.clearTimeout(tapComboExpireTimer);
-      tapComboExpireTimer = null;
-    }
-    pickaxeComboEl.style.display = 'none';
-    pickaxeComboEl.classList.remove('is-pop', 'is-draining', 'is-crit');
-  };
-
-  const triggerTapCombo = (isCrit: boolean, sx: number, sy: number): void => {
-    const now = performance.now();
-    tapComboState = stepTapCombo(tapComboState, now, TAP_COMBO_WINDOW_MS);
-    if (tapComboExpireTimer !== null) {
-      window.clearTimeout(tapComboExpireTimer);
-    }
-    tapComboExpireTimer = window.setTimeout(resetTapCombo, TAP_COMBO_WINDOW_MS + 30);
-
-    if (tapComboState.count < 2) {
-      pickaxeComboEl.style.display = 'none';
-      return;
-    }
-
-    const flipLeft = sx > window.innerWidth - 150;
-    const flipDown = sy < 64;
-    const tx = Math.round(sx + (flipLeft ? -120 : 22));
-    const ty = Math.round(sy + (flipDown ? 14 : -46));
-    const tier = getTapComboTier(tapComboState.count);
-    pickaxeComboEl.className = `mam-pickaxe-combo tier-${tier.id}${isCrit ? ' is-crit' : ''}`;
-    pickaxeComboEl.style.left = `${tx}px`;
-    pickaxeComboEl.style.top = `${ty}px`;
-    pickaxeComboEl.innerHTML = `
-      <span class="mam-pickaxe-combo-row">
-        <span class="mam-pickaxe-combo-num">${tapComboState.count}x</span>
-        <span class="mam-pickaxe-combo-tag">${tier.badgeText}</span>
-        ${isCrit ? '<span class="mam-pickaxe-combo-crit">CRIT!</span>' : ''}
-      </span>
-      <span class="mam-pickaxe-combo-bar"></span>
-    `;
-    pickaxeComboEl.style.display = 'flex';
-    requestAnimationFrame(() => {
-      pickaxeComboEl.classList.add('is-pop', 'is-draining');
-    });
-  };
+  if (!stageRoot || !hudRoot) return;
 
   const gameState = new GameState();
   let hud: GameHud | null = null;
   let activePitEvent: { kind: PitEventKind; expiresAt: number } | null = null;
   let nextPitEventAt = Date.now() + rollNextPitEventCooldownSec() * 1000;
 
-  let holdMiningVisualActive = false;
-  const spawnElectricSpark = (sx: number, sy: number): void => {
-    const el = document.createElement('div');
-    el.className = 'mam-electric-spark';
-    el.style.left = `${sx}px`;
-    el.style.top = `${sy}px`;
-    el.style.setProperty('--arc-rot', `${Math.round(Math.random() * 360)}deg`);
-    el.innerHTML = `
-      <svg viewBox="0 0 84 84" width="84" height="84" fill="none" xmlns="http://www.w3.org/2000/svg">
-        <path d="M42 42 L26 24 L33 18 L14 6" stroke="#38bdf8" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
-        <path d="M42 42 L26 24 L33 18 L14 6" stroke="#ffffff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
-        <path d="M42 42 L62 28 L55 20 L74 10" stroke="#facc15" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
-        <path d="M42 42 L58 60 L50 64 L68 78" stroke="#38bdf8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-        <path d="M42 42 L20 56 L27 64 L10 74" stroke="#7dd3fc" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
-        <circle cx="42" cy="42" r="6" fill="#ffffff" fill-opacity="0.9"/>
-      </svg>
-    `;
-    document.body.appendChild(el);
-    window.setTimeout(() => el.remove(), 270);
-  };
-
-  const scene = new MineScene3D(threeRoot, {
-    onOreBroken: (variantKey, meteorWeatherId, pitEventKind, screenPos) => {
+  const stageCallbacks: MineSceneCallbacks = {
+    onOreBroken: (variantKey, meteorWeatherId, pitEventKind, _screenPos) => {
       if (meteorWeatherId) {
         const wasActive = gameState.isOverclockActive();
         const reward = gameState.onMeteorBroken(meteorWeatherId);
         audio.playOreBreak('geode');
         audio.playCrystalChord('meteor');
         audio.playSfx('rare-fanfare', { volume: 0.55 });
-        if (screenPos) {
-          hud?.spawnLootVacuum(screenPos.x, screenPos.y, 'meteor');
-        }
         const chibiName = reward.chibiId ? (getChibiById(reward.chibiId)?.name ?? reward.chibiId) : null;
         const extras = [
           `+${reward.weatherOreQty} ${reward.weatherOre.name}`,
@@ -167,9 +75,6 @@ async function bootstrap(): Promise<void> {
         nextPitEventAt = Date.now() + rollNextPitEventCooldownSec() * 1000;
         audio.playOreBreak('geode');
         audio.playSfx('rare-fanfare', { volume: 0.5 });
-        if (screenPos) {
-          hud?.spawnLootVacuum(screenPos.x, screenPos.y, 'golden_vein');
-        }
         const feverTag = ocExt.extended ? ` • ⚡ +${Math.round(ocExt.addedSec)}s FEVER!` : '';
         hud?.pushToast(`★ GOLDEN VEIN shattered! ${drops}× Ore Drops${feverTag}`);
         hud?.notifyTutorialOreBroken();
@@ -185,9 +90,6 @@ async function bootstrap(): Promise<void> {
         nextPitEventAt = Date.now() + rollNextPitEventCooldownSec() * 1000;
         audio.playOreBreak('geode');
         audio.playSfx('rare-fanfare', { volume: 0.5 });
-        if (screenPos) {
-          hud?.spawnLootVacuum(screenPos.x, screenPos.y, 'crystal_surge');
-        }
         const feverTag = ocExt.extended ? ` • ⚡ +${Math.round(ocExt.addedSec)}s FEVER!` : '';
         hud?.pushToast(`⚡ CRYSTAL SURGE shattered! +${bonusGems} Gems${feverTag}`);
         hud?.notifyTutorialOreBroken();
@@ -195,61 +97,23 @@ async function bootstrap(): Promise<void> {
       }
       gameState.onOreBroken(variantKey);
       audio.playOreBreak(variantKey);
-      if (screenPos) {
-        hud?.spawnLootVacuum(screenPos.x, screenPos.y, variantKey === 'geode' ? 'geode' : 'ore');
-      }
       hud?.notifyTutorialOreBroken();
     },
-    onOreDamage: (dmg, sx, sy, isClick, isCrit, pitEventKind, isMeteor, isPerfect, beatIndex, isFinisher) => {
-      hud?.spawnDamagePopup(dmg, sx, sy, isClick, isCrit, isPerfect);
+    onOreDamage: (dmg, sx, sy, _isClick, isCrit, _pitEventKind, isMeteor, _isPerfect, beatIndex, isFinisher) => {
+      hud?.spawnDamagePopup(dmg, sx, sy, false, isCrit, false);
       const curMode = scene.getMode();
-      if (isClick) {
-        if (curMode === 'mine') {
-          triggerTapCombo(Boolean(isCrit || isPerfect), sx, sy);
-          audio.playOreHit(true, Boolean(isPerfect), tapComboState.count);
-          if (holdMiningVisualActive) {
-            spawnElectricSpark(sx, sy);
-          }
-          if (isCrit || isPerfect) gameState.recordCritTap(dmg);
-          if (isPerfect) {
-            audio.playCrystalChord('perfect');
-            triggerPerfectStrikeFlash();
-            if (gameState.isOverclockActive()) {
-              gameState.extendOverclock(OVERCLOCK_PERFECT_EXTEND_SEC, false);
-              gameState.chargeOverclock(OVERCLOCK_SWEET_SPOT_CHARGE * 1.6);
-            } else {
-              gameState.chargeOverclock(OVERCLOCK_SWEET_SPOT_CHARGE);
-            }
-            hud?.pushToast('⚡ PERFECT STRIKE! +15% Fever Gauge!');
-          } else {
-            const eventFeverMult = pitEventKind ? PIT_EVENT_DEFS[pitEventKind].feverChargeMult : 1;
-            const meteorFeverMult = isMeteor ? OVERCLOCK_METEOR_TAP_MULT : 1;
-            gameState.chargeOverclock(
-              (isCrit ? OVERCLOCK_TAP_CHARGE * 1.5 : OVERCLOCK_TAP_CHARGE) * eventFeverMult * meteorFeverMult
-            );
-          }
-        } else {
-          audio.playOreHit(true, Boolean(isCrit || isPerfect), tapComboState.count);
-        }
-      } else {
-        if (beatIndex !== undefined) {
-          audio.playBarrageHitSfx(beatIndex, Boolean(isCrit), Boolean(isFinisher));
-        } else if (curMode === 'mine') {
-          audio.playOreHit(false);
-        }
-        if (isMeteor && curMode === 'mine') {
-          gameState.chargeOverclock(OVERCLOCK_CHIBI_METEOR_CHARGE);
-        }
+      if (isCrit) gameState.recordCritTap(dmg);
+      if (beatIndex !== undefined) {
+        audio.playBarrageHitSfx(beatIndex, Boolean(isCrit), Boolean(isFinisher));
+      } else if (curMode === 'mine') {
+        audio.playOreHit(false);
       }
-    },
-    onSweetSpot: (spot) => {
-      hud?.updateSweetSpot(spot);
+      if (isMeteor && curMode === 'mine') {
+        gameState.chargeOverclock(OVERCLOCK_CHIBI_METEOR_CHARGE);
+      }
     },
     onFpsUpdate: (fps) => {
       hud?.updateFps(fps);
-    },
-    onHoldMineChange: (active) => {
-      holdMiningVisualActive = active;
     },
     onChestClick: () => {
       if (hud && !hud.canTutorialInteract('chest')) return;
@@ -301,35 +165,20 @@ async function bootstrap(): Promise<void> {
     onAltarAnchors: (anchors) => {
       hud?.updateAltarAnchors(anchors);
     },
-    onTowerTargetClick: (targetOreIndex, opts) => hud?.handleTowerTargetClick(targetOreIndex, opts),
+    onFusionAnchors: (anchors) => {
+      hud?.updateFusionAnchors(anchors);
+    },
     onTowerFighterStrike: (slotIndex, targetOreIndex, attackInterval, beatIndex, isFinisher) =>
       hud?.handleTowerFighterStrike(slotIndex, targetOreIndex, attackInterval, beatIndex, isFinisher),
     onTowerOreBars: (bars) => {
       hud?.updateTowerOreBars(bars);
     },
-    onOmegaBossTap: (sx, sy) => hud?.handleOmegaBossTap(sx, sy),
     onOmegaFighterStrike: (slotIndex, attackInterval, isUltimate, beatIndex, isFinisher) =>
       hud?.handleOmegaFighterStrike(slotIndex, attackInterval, isUltimate, beatIndex, isFinisher),
-    onRiftBossTap: (sx, sy) => hud?.handleRiftBossTap(sx, sy),
     onRiftFighterStrike: (slotIndex, attackInterval, isUltimate, beatIndex, isFinisher) =>
       hud?.handleRiftFighterStrike(slotIndex, attackInterval, isUltimate, beatIndex, isFinisher),
-    onPlotUltFired: (info) => {
-      hud?.triggerFeverUltCutIn(info);
-    },
-    onEncoreUltCompleted: () => {
-      gameState.consumeOverclockEncoreUlt();
-      hud?.syncOverclockHudLive();
-    },
-    onHyperEncoreComplete: () => {
-      if (gameState.finishOverclockEncore()) {
-        scene.setOverclockActive(false, 0);
-        syncWorldToScene();
-        syncPlotStatsToScene();
-        hud?.syncOverclockHudLive();
-        hud?.pushToast('★ HYPER ENCORE COMPLETE! Fever reset.');
-      }
-    },
-  });
+  };
+  const scene: IMineStage = new MineStage2D(stageRoot, stageCallbacks);
   scene.setWeather(gameState.weatherId);
 
   const syncWorldToScene = (): void => {
@@ -337,14 +186,13 @@ async function bootstrap(): Promise<void> {
       WORLD_PALETTES[gameState.activeWorldId],
       gameState.getOreHpScale(),
       gameState.getActiveOreNodeCount(),
-      gameState.getTapDamage(),
       gameState.getRespawnSpeedMult()
     );
   };
 
   const spawnMeteorIfAllowed = (weatherId: WeatherId, toastText?: string): void => {
     if (!gameState.autoMeteor || hud?.isTutorialActive()) return;
-    const minBossHp = computeMeteorDynamicHp(gameState.getTotalPlotDps(), gameState.getTapDamage());
+    const minBossHp = computeMeteorDynamicHp(gameState.getTotalPlotDps());
     scene.spawnWeatherMeteor(weatherId, gameState.getOreHpScale(), minBossHp);
     if (toastText) hud?.pushToast(toastText);
   };
@@ -425,8 +273,8 @@ async function bootstrap(): Promise<void> {
       syncPlotStatsToScene();
     },
     {
-      syncFusionRecipe: (recipe, readyFlags, oreReadyFlags, canFuse) =>
-        scene.syncFusionRecipe(recipe, readyFlags, oreReadyFlags, canFuse),
+      syncFusionRecipe: (recipe, readyFlags, oreReadyFlags, canFuse, ingredientLabels) =>
+        scene.syncFusionRecipe(recipe, readyFlags, oreReadyFlags, canFuse, ingredientLabels),
       triggerFusionAnimation: (recipe, onComplete) => scene.triggerFusionAnimation(recipe, onComplete),
       setFusionRevealHold: (active) => scene.setFusionRevealHold(active),
     },
@@ -435,19 +283,14 @@ async function bootstrap(): Promise<void> {
       setBattleActive: (active) => scene.setOmegaBattleActive(active),
       triggerBossHit: (color, isCrit) => scene.triggerOmegaBossHit(color, isCrit),
       triggerTierShockwave: (tier) => scene.triggerOmegaTierShockwave(tier),
-      recordTapCharge: () => scene.recordOmegaPlayerTapCharge(),
-      grantSquadUltCharge: (fillFull) => scene.grantOmegaSquadUltCharge(fillFull),
     },
     {
       setBossConfig: (bossId, surgeActive) => scene.setRiftBossConfig(bossId, surgeActive),
       setBattleActive: (active) => scene.setRiftBattleActive(active),
       triggerBossHit: (color, isCrit) => scene.triggerRiftBossHit(color, isCrit),
       triggerTierShockwave: (tier) => scene.triggerRiftTierShockwave(tier),
-      recordTapCharge: () => scene.recordRiftPlayerTapCharge(),
     },
-    {
-      grantSquadUltCharge: (amount) => scene.grantTowerSquadUltCharge(amount),
-    }
+    {}
   );
   hud.setOnModalVisibilityChange((open) => scene.setModalBackdropThrottled(open));
 
@@ -519,7 +362,6 @@ async function bootstrap(): Promise<void> {
     audio.setSfxVolumeScale(s.sfxVolume);
     scene.setGraphicsQuality(s.graphicsQuality);
     scene.setFpsCap(s.fpsCap);
-    scene.setCameraLocked(s.cameraLocked);
     document.body.classList.toggle('mam-quality-low', s.graphicsQuality === 'low');
   };
   applySettings(gameSettings.get());
@@ -529,9 +371,6 @@ async function bootstrap(): Promise<void> {
     setPaused: (paused) => {
       scene.setAdPaused(paused);
       hud?.setAdPaused(paused);
-      if (paused) {
-        resetTapCombo();
-      }
     },
     setAudioMuted: (muted) => audio.setAdMuted(muted),
   });

@@ -2,7 +2,7 @@ import { audio } from '../audio/AudioManager';
 import { GameState } from '../game/GameState';
 import { fmtInt, fmtShort } from '../game/NumberFormat';
 import { getOmegaBossById, type OmegaBossId } from '../game/OmegaData';
-import type { SceneMode } from '../game3d/MineScene3D';
+import type { SceneMode } from '../game/StageContract';
 import type { ModalKind } from './HudShared';
 import type { OmegaArenaHudUi } from './OmegaArenaHudUi';
 
@@ -11,8 +11,6 @@ export interface OmegaSceneOps {
   setBattleActive?: (active: boolean) => void;
   triggerBossHit: (color?: string, isCrit?: boolean) => void;
   triggerTierShockwave?: (tier: number) => void;
-  recordTapCharge?: () => boolean;
-  grantSquadUltCharge?: (fillFull?: boolean) => void;
 }
 
 /** Coordinates 30s Rift-style Omega Boss DPS-check combat between GameState, OmegaArena3D, and GameHud. */
@@ -42,18 +40,6 @@ export class HudOmegaBridge {
     audio.playSfx('teleport', { volume: 0.55 });
     this.setSceneMode('omega');
     this.omegaOps?.setBattleActive?.(true);
-  }
-
-  public handleOmegaBossTap(_sx: number, _sy: number): { dmg: number; isCrit?: boolean } | undefined {
-    if (this.getSceneMode() !== 'omega' || !this.state.omegaBattle) return undefined;
-    const tapBase = this.state.getTapDamage(Date.now(), false);
-    const res = this.state.applyOmegaTapDamage(tapBase, 0.15, 2.5);
-    this.omegaOps?.recordTapCharge?.();
-    if (res.tierUp) {
-      this.onTierReached(res.newTier);
-    }
-    this.omegaArenaUi.updateLiveValues(this.root);
-    return { dmg: res.dmgDealt, isCrit: res.isCrit };
   }
 
   public handleOmegaFighterStrike(

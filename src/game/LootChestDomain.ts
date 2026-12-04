@@ -1,4 +1,4 @@
-import { OreVariantKey } from '../game3d/MineWorldPalette';
+import { OreVariantKey } from './WorldPalettes';
 import {
   CHIBI_MAX_STARS,
   getChibiSalvageGemValue,
@@ -16,7 +16,7 @@ import {
   WeatherOreDef,
   WorldId,
 } from './GameData';
-import { getChibiById } from '../game3d/ChibiCatalog';
+import { getChibiById } from './ChibiCatalog';
 import { compactHotbarSlots } from './GameStateSave';
 import { getGlobalGemGainBonus } from './TowerData';
 import { getWeatherById, WeatherDef, WeatherId } from './WeatherData';

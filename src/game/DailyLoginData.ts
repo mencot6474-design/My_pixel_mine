@@ -1,4 +1,4 @@
-import { getChibiById } from '../game3d/ChibiCatalog';
+import { getChibiById } from './ChibiCatalog';
 import { getFusionRecipeByResultChibiId } from './FusionData';
 import { isOmegaBossChibi } from './OmegaData';
 import { isPremiumShopChibi } from './PremiumShopData';

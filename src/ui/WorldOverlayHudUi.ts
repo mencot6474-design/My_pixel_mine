@@ -1,21 +1,22 @@
-import { getChibiById } from '../game3d/ChibiCatalog';
-import { OreHpScreen, PlotAnchorScreen, SceneMode, SweetSpotScreen } from '../game3d/MineScene3D';
-import { STAGE_PEDESTAL_COUNT } from '../game3d/MineWorldPalette';
-import type { PlotLabelInfo } from '../game3d/PlotPedestal3D';
+import { getChibiById } from '../game/ChibiCatalog';
+import { OreHpScreen, PlotAnchorScreen, SceneMode } from '../game/StageContract';
+import { STAGE_PEDESTAL_COUNT } from '../game/WorldPalettes';
+import type { PlotLabelInfo } from '../game/StageContract';
 import {
   AltarPedestalAnchor,
+  FusionIngredientAnchor,
   ShopChibiBubbleAnchor,
   ShopStationAnchor,
   ShopStationId,
-} from '../game3d/ShopWorld3D';
-import { TowerOreBarScreen } from '../game3d/TowerArena3D';
+} from '../game/StageContract';
+import { TowerOreBarScreen } from '../game/StageContract';
 import { getEnchantById, getMinerRarity, getMutationById, RARITY_BORDER, type ItemRarity } from '../game/GameData';
 import { GameSettings, gameSettings } from '../game/GameSettings';
 import { GameState } from '../game/GameState';
 import { fmtShort } from '../game/NumberFormat';
 import { getWeatherById } from '../game/WeatherData';
 import { PIT_EVENT_DEFS } from '../game/PitEventsDomain';
-import { enchantAuraIconHtml, meteorIconHtml } from './HudIcons';
+import { hudIconHtml, meteorIconHtml, omegaCrestIconHtml, pickaxeIconHtml, towerIconHtml } from './HudIcons';
 import { ModalKind, renderRarityBadgeHtml, TW_SHOP_SIGN_BASE } from './HudShared';
 
 export interface PlotLabelPayload {
@@ -88,47 +89,85 @@ export function shouldShowTowerOreBars(ctx: {
   );
 }
 
+function renderTickSpans(count: number): string {
+  return `<div class="mam-ore-ticks" style="grid-template-columns:repeat(${count},1fr)" aria-hidden="true">${'<span></span>'.repeat(count)}</div>`;
+}
+
 function buildSingleMineOreBarHtml(b: OreHpScreen): string {
   if (b.isMeteor) {
     const wDef = getWeatherById(b.meteorWeatherId ?? 'light_rain');
     return `
-      <div class="absolute flex flex-col items-center gap-1 pointer-events-none select-none" data-ore-bar="${b.id}">
-        <div class="mam-pill rounded-lg bg-[#fff8e7] border-2 border-[#14111d] gap-1.5">
-          ${meteorIconHtml(wDef.id, 15, wDef.name)}
-          <span class="text-[10.5px] font-black uppercase tracking-[0.06em] leading-none text-[#14111d]">${wDef.name}</span>
-          <span class="mam-pill-xs rounded text-[8.5px] uppercase tracking-wider bg-[#fde047] text-[#14111d] border border-[#14111d]">Meteor</span>
+      <div class="absolute flex flex-col items-center gap-1 pointer-events-none select-none" data-ore-bar="${b.id}" style="--mam-ore-glow:${wDef.glowColor}88">
+        <div class="mam-ore-plaque is-meteor">
+          <span class="w-5 h-5 rounded-lg border border-[#14111d] flex items-center justify-center shrink-0" style="background:linear-gradient(135deg,${wDef.glowColor},${wDef.accentColor})">
+            ${meteorIconHtml(wDef.id, 14, wDef.name)}
+          </span>
+          <span class="text-[10.5px] font-black uppercase tracking-[0.06em] leading-none text-[#fff8e7]">${wDef.name}</span>
+          <span class="mam-pill-xs rounded-md text-[8.5px] uppercase tracking-wider bg-[#fde047] text-[#14111d] border border-[#14111d]">Meteor</span>
         </div>
-        <div class="relative w-[184px] @max-[720px]:w-[156px] h-[22px] rounded-lg border-2 border-[#14111d] bg-[#1e293b] overflow-hidden flex items-center justify-center">
-          <div class="absolute inset-y-0 left-0 w-full origin-left will-change-transform transition-transform duration-[80ms] ease-linear" style="background:linear-gradient(90deg,${wDef.glowColor},${wDef.accentColor})" data-ore-fill="true"></div>
-          <div class="absolute inset-x-0 top-0 h-[44%] bg-gradient-to-b from-white/30 to-transparent pointer-events-none z-[1]"></div>
-          <div class="absolute inset-0 flex justify-evenly pointer-events-none z-[1]">
-            <span class="w-px h-full bg-black/35"></span>
-            <span class="w-px h-full bg-black/35"></span>
-            <span class="w-px h-full bg-black/35"></span>
+        <div class="mam-ore-track is-meteor w-[212px] @max-[720px]:w-[172px] h-[25px] rounded-xl">
+          <div class="absolute inset-y-0 left-0 w-full origin-left will-change-transform transition-transform duration-[80ms] ease-linear" style="background:linear-gradient(90deg,${wDef.glowColor},${wDef.accentColor})" data-ore-fill="true">
+            <div class="mam-ore-fill-stripes"></div>
           </div>
-          <div class="relative z-[2] text-[11px] font-black tabular-nums tracking-wide text-white leading-none mam-outline-sm" data-ore-text="true"></div>
+          <div class="mam-ore-gloss"></div>
+          ${renderTickSpans(8)}
+          <div class="relative z-[2] text-[11.5px] font-black tabular-nums tracking-wide text-white leading-none mam-outline-sm" data-ore-text="true"></div>
         </div>
       </div>
     `;
   }
   if (b.pitEventKind) {
     const ev = PIT_EVENT_DEFS[b.pitEventKind];
+    const isGoldVein = b.pitEventKind === 'golden_vein';
+    const grad = isGoldVein
+      ? 'linear-gradient(90deg,#f59e0b 0%,#fde047 55%,#fbbf24 100%)'
+      : 'linear-gradient(90deg,#0284c7 0%,#22d3ee 55%,#a5f3fc 100%)';
+    const multTag = isGoldVein ? '5× DROPS' : '3× FEVER';
+    const multBg = isGoldVein ? 'bg-[#fde047] text-[#14111d]' : 'bg-[#67e8f9] text-[#14111d]';
+    const iconChar = isGoldVein ? '★' : '⚡';
     return `
-      <div class="absolute flex flex-col items-center gap-1 pointer-events-none select-none" data-ore-bar="${b.id}">
-        <div class="mam-pill-xs rounded-md bg-[#fff8e7] border-2 border-[#14111d]">
-          <span class="text-[9.5px] font-black uppercase tracking-[0.06em] leading-none text-[#14111d]">${ev.badgeText}</span>
+      <div class="absolute flex flex-col items-center gap-1 pointer-events-none select-none" data-ore-bar="${b.id}" style="--mam-ore-glow:${ev.colorHex}8c">
+        <div class="mam-ore-plaque">
+          <span class="text-[10px] leading-none" style="color:${ev.colorHex}">${iconChar}</span>
+          <span class="text-[9.5px] font-black uppercase tracking-[0.06em] leading-none text-[#fff8e7]">${ev.title}</span>
+          <span class="mam-pill-xs rounded text-[8px] uppercase tracking-wider ${multBg} border border-[#14111d]">${multTag}</span>
         </div>
-        <div class="relative w-28 h-[17px] rounded-md border-2 border-[#14111d] bg-[#1e293b] overflow-hidden flex items-center justify-center">
-          <div class="absolute inset-y-0 left-0 w-full origin-left will-change-transform transition-transform duration-[80ms] ease-linear" style="background:linear-gradient(90deg,${ev.colorHex}bb,${ev.colorHex})" data-ore-fill="true"></div>
-          <div class="relative z-[2] text-[10.5px] font-extrabold tabular-nums text-white leading-none mam-outline-sm" data-ore-text="true"></div>
+        <div class="mam-ore-track is-event w-[144px] @max-[720px]:w-[126px] h-[20px] rounded-lg">
+          <div class="absolute inset-y-0 left-0 w-full origin-left will-change-transform transition-transform duration-[80ms] ease-linear" style="background:${grad}" data-ore-fill="true">
+            <div class="mam-ore-fill-stripes"></div>
+          </div>
+          <div class="mam-ore-gloss"></div>
+          ${renderTickSpans(5)}
+          <div class="relative z-[2] text-[10.5px] font-black tabular-nums text-white leading-none mam-outline-sm" data-ore-text="true"></div>
         </div>
       </div>
     `;
   }
+  const variantCls =
+    b.variantKey === 'vein'
+      ? 'is-vein-variant'
+      : b.variantKey === 'geode'
+        ? 'is-geode-variant'
+        : '';
+  const fillBg =
+    b.variantKey === 'vein'
+      ? 'linear-gradient(180deg,#6ee7b7 0%,#10b981 55%,#047857 100%)'
+      : b.variantKey === 'geode'
+        ? 'linear-gradient(180deg,#f9a8d4 0%,#d946ef 52%,#7e22ce 100%)'
+        : 'linear-gradient(180deg,#7dd3fc 0%,#0ea5e9 55%,#0369a1 100%)';
+  const variantPip =
+    b.variantKey === 'vein'
+      ? '<span class="relative z-[2] w-1.5 h-1.5 rounded-full bg-[#fef08a] border border-[#14111d] mr-1 shrink-0" aria-hidden="true"></span>'
+      : b.variantKey === 'geode'
+        ? '<span class="relative z-[2] w-1.5 h-1.5 rotate-45 bg-[#fde047] border border-[#14111d] mr-1 shrink-0" aria-hidden="true"></span>'
+        : '';
   return `
-    <div class="absolute w-24 h-4 rounded-md border-2 border-[#14111d] bg-[#1e293b] overflow-hidden flex items-center justify-center" data-ore-bar="${b.id}">
-      <div class="absolute inset-y-0 left-0 w-full origin-left will-change-transform bg-[linear-gradient(180deg,#38bdf8,#0284c7)] transition-transform duration-[80ms] ease-linear" data-ore-fill="true"></div>
-      <div class="relative z-[2] text-[10.5px] font-extrabold tabular-nums text-white leading-none mam-outline-sm" data-ore-text="true"></div>
+    <div class="mam-ore-track ${variantCls} absolute w-[102px] h-[18px] rounded-lg" data-ore-bar="${b.id}" data-ore-variant="${b.variantKey}">
+      <div class="absolute inset-y-0 left-0 w-full origin-left will-change-transform transition-transform duration-[80ms] ease-linear" style="background:${fillBg}" data-ore-fill="true"></div>
+      <div class="mam-ore-gloss"></div>
+      ${renderTickSpans(4)}
+      ${variantPip}
+      <div class="relative z-[2] text-[10px] font-black tabular-nums text-white leading-none mam-outline-sm" data-ore-text="true"></div>
     </div>
   `;
 }
@@ -161,40 +200,99 @@ export function buildTowerOreBarsHtml(bars: TowerOreBarScreen[]): string {
     .join('');
 }
 
-function getShopSignStyle(id: ShopStationId): { bg: string; title: string } {
-  if (id === 'gems') {
-    return {
-      bg: 'bg-[#fce7f3]',
-      title: 'text-[#9d174d]',
-    };
+function getShopSignStyle(id: ShopStationId): {
+  bg: string;
+  title: string;
+  iconBg: string;
+  glow: string;
+  iconHtml: string;
+} {
+  switch (id) {
+    case 'pickaxe':
+      return {
+        bg: 'bg-[#e0f2fe]',
+        title: 'text-[#0369a1]',
+        iconBg: 'bg-[#7dd3fc]',
+        glow: 'rgba(56, 189, 248, 0.72)',
+        iconHtml: pickaxeIconHtml('sunwheel', 20, 'Pickaxes'),
+      };
+    case 'sell':
+      return {
+        bg: 'bg-[#dcfce7]',
+        title: 'text-[#15803d]',
+        iconBg: 'bg-[#86efac]',
+        glow: 'rgba(74, 222, 128, 0.72)',
+        iconHtml: hudIconHtml('shopBasket', 20, 'Sell'),
+      };
+    case 'gems':
+      return {
+        bg: 'bg-[#fce7f3]',
+        title: 'text-[#9d174d]',
+        iconBg: 'bg-[#f9a8d4]',
+        glow: 'rgba(244, 114, 182, 0.75)',
+        iconHtml: hudIconHtml('gem', 19, 'Gems'),
+      };
+    case 'altar':
+      return {
+        bg: 'bg-[#f3e8ff]',
+        title: 'text-[#6b21a8]',
+        iconBg: 'bg-[#d8b4fe]',
+        glow: 'rgba(192, 132, 252, 0.75)',
+        iconHtml: hudIconHtml('enchant', 20, 'Altar'),
+      };
+    case 'tower':
+      return {
+        bg: 'bg-[#e0e7ff]',
+        title: 'text-[#3730a3]',
+        iconBg: 'bg-[#a5b4fc]',
+        glow: 'rgba(129, 140, 248, 0.75)',
+        iconHtml: towerIconHtml(20),
+      };
+    case 'omega-left':
+      return {
+        bg: 'bg-[#fee2e2]',
+        title: 'text-[#991b1b]',
+        iconBg: 'bg-[#fca5a5]',
+        glow: 'rgba(239, 68, 68, 0.75)',
+        iconHtml: omegaCrestIconHtml(20),
+      };
+    case 'omega-right':
+      return {
+        bg: 'bg-[#ede9fe]',
+        title: 'text-[#5b21b6]',
+        iconBg: 'bg-[#c4b5fd]',
+        glow: 'rgba(168, 85, 247, 0.75)',
+        iconHtml: omegaCrestIconHtml(20),
+      };
+    case 'forge':
+    default:
+      return {
+        bg: 'bg-[#fef3c7]',
+        title: 'text-[#9a3412]',
+        iconBg: 'bg-[#fde047]',
+        glow: 'rgba(249, 115, 22, 0.72)',
+        iconHtml: hudIconHtml('sparkle', 19, 'Forge'),
+      };
   }
-  if (id === 'altar') {
-    return {
-      bg: 'bg-[#f3e8ff]',
-      title: 'text-[#6b21a8]',
-    };
-  }
-  if (id === 'tower') {
-    return {
-      bg: 'bg-[#e0f2fe]',
-      title: 'text-[#0369a1]',
-    };
-  }
-  return {
-    bg: id === 'pickaxe' ? 'bg-[#ffedd5]' : id === 'sell' ? 'bg-[#dcfce7]' : 'bg-[#fef9c3]',
-    title: id === 'pickaxe' ? 'text-[#9a3412]' : id === 'sell' ? 'text-[#15803d]' : 'text-[#a16207]',
-  };
 }
 
-/** Builds floating sign button HTML for Shop Plaza 3D stations. */
+/** Builds floating sign button HTML for Shop Plaza 2D stations. */
 export function buildShopAnchorsHtml(anchors: ShopStationAnchor[]): string {
   return anchors
     .map((a) => {
       const st = getShopSignStyle(a.id);
       return `
-          <button class="${TW_SHOP_SIGN_BASE} ${st.bg}" data-shop-station="${a.id}">
-            <div class="text-[16px] font-black ${st.title}">${a.title}</div>
-            <div class="text-[12px] font-bold text-[#334155]">${a.subtitle}</div>
+          <button class="${TW_SHOP_SIGN_BASE}" data-shop-station="${a.id}" style="--mam-sign-glow:${st.glow}">
+            <span class="mam-shop-badge-card relative inline-flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-2xl border-[2.5px] border-[#14111d] ${st.bg} text-[#14111d] whitespace-nowrap">
+              <span class="pointer-events-none absolute inset-x-1.5 top-[2px] h-[35%] rounded-t-xl bg-gradient-to-b from-white/60 to-transparent" aria-hidden="true"></span>
+              <span class="mam-shop-badge-icon relative z-[1] w-7 h-7 rounded-xl border-2 border-[#14111d] ${st.iconBg} flex items-center justify-center shrink-0 [&>img]:w-[20px] [&>img]:h-[20px] [&>svg]:w-[18px] [&>svg]:h-[18px]" aria-hidden="true">${st.iconHtml}</span>
+              <span class="relative z-[1] flex flex-col items-start text-left leading-none">
+                <span class="text-[13.5px] leading-tight font-black ${st.title}">${a.title}</span>
+                <span class="text-[10.5px] leading-tight font-bold text-[#334155]">${a.subtitle}</span>
+              </span>
+              <span class="mam-shop-badge-arrow relative z-[1] text-[15px] font-black leading-none ${st.title} opacity-65 pl-0.5" aria-hidden="true">&rsaquo;</span>
+              <span class="pointer-events-none absolute left-1/2 -bottom-[6px] -translate-x-1/2 w-2.5 h-2.5 rotate-45 border-r-[2.5px] border-b-[2.5px] border-[#14111d] ${st.bg}" aria-hidden="true"></span>
+            </span>
           </button>
         `;
     })
@@ -217,23 +315,38 @@ export function buildShopChibiBubblesHtml(bubbles: ShopChibiBubbleAnchor[]): str
     .join('');
 }
 
-/** Builds floating aura label pills for visible Enchant Altar pedestals. */
+/** Builds floating label pills directly below each Enchant Altar wheel medallion. */
 export function buildAltarAnchorsHtml(anchors: AltarPedestalAnchor[]): string {
   return anchors
     .map((a) => {
-      const tint = a.id === 'timeless' ? '#a5b4fc' : a.color;
+      const tint = a.id === 'timeless' ? '#7dd3fc' : a.color;
       return `
-          <div class="absolute -translate-x-1/2 -translate-y-full text-left transition-transform duration-150 ease-out pointer-events-none [&.is-hi]:-translate-y-[115%] [&.is-hi]:scale-[1.16] ${a.highlighted ? 'is-hi' : ''}" data-altar-lbl="${a.id}">
-            <div class="inline-flex items-center gap-[6px] py-[3px] pr-2.5 pl-[4px] rounded-full border-2 border-[#14111d] whitespace-nowrap [&>.mam-3d-icon]:w-[22px] [&>.mam-3d-icon]:h-[22px] [&>.mam-3d-icon]:shrink-0" style="background:linear-gradient(135deg,#fff8e7 20%,${tint}52 100%),#fff8e7">
-              <span class="w-[24px] h-[24px] rounded-full border-[1.5px] border-[#14111d] flex items-center justify-center shrink-0 [&>.mam-3d-icon]:w-[20px] [&>.mam-3d-icon]:h-[20px]" style="background:radial-gradient(circle,${tint}88,#fff8e7 85%),#fff8e7">${enchantAuraIconHtml(a.id, a.color, 20, a.name)}</span>
-              <div class="flex flex-col items-start leading-none">
-                <div class="text-[12px] font-black leading-[1.05] text-[#14111d]">${a.name}</div>
-                <div class="text-[10px] font-bold text-[#334155]">${a.chancePct}%</div>
-              </div>
+          <div class="absolute -translate-x-1/2 -translate-y-[14%] text-center transition-transform duration-150 ease-out pointer-events-none [&.is-hi]:scale-[1.15] [&.is-hi]:z-10 ${a.highlighted ? 'is-hi' : ''}" data-altar-lbl="${a.id}">
+            <div class="inline-flex flex-col items-center rounded-xl border-2 border-[#14111d] bg-[#171426]/95 px-2 py-[2px] shadow-[0_3px_0_#14111d] whitespace-nowrap ${a.highlighted ? 'ring-2 ring-[#fde047] shadow-[0_0_12px_rgba(253,224,71,0.72),0_3px_0_#14111d]' : ''}">
+              <span class="text-[10.5px] font-black leading-[1.08] ${a.highlighted ? 'text-[#fde047]' : 'text-[#fff8e7]'}">${a.name}</span>
+              <span class="text-[9px] font-black leading-[1.05] tabular-nums" style="color:${tint}">${a.chancePct}%</span>
             </div>
           </div>
         `;
     })
+    .join('');
+}
+
+/** Builds floating ingredient name + progress count pills directly below Fusion Chamber orbs. */
+export function buildFusionAnchorsHtml(anchors: FusionIngredientAnchor[]): string {
+  return anchors
+    .map(
+      (a) => `
+          <div class="absolute -translate-x-1/2 -translate-y-[10%] text-center pointer-events-none" data-fusion-lbl="${a.id}">
+            <div class="inline-flex flex-col items-center min-w-[66px] rounded-xl border-2 border-[#14111d] bg-[#171426]/95 overflow-hidden shadow-[0_3px_0_#14111d] whitespace-nowrap">
+              <span class="px-2 py-[2px] text-[10.5px] font-black leading-none text-white">${a.name}</span>
+              <span class="w-full px-2 py-[2px] text-[9.5px] font-black leading-none tabular-nums text-white border-t border-[#14111d] ${
+                a.ready ? 'bg-[#16a34a]' : 'bg-[#dc2626]'
+              }">${a.countText}</span>
+            </div>
+          </div>
+        `
+    )
     .join('');
 }
 
@@ -255,11 +368,6 @@ export class WorldOverlayHudUi {
     }
   >();
   private dmgLayerEl: HTMLElement | null = null;
-  private sweetSpotLayerEl: HTMLElement | null = null;
-  private sweetSpotWrapEl: HTMLElement | null = null;
-  private sweetSpotRingEl: HTMLElement | null = null;
-  private sweetSpotTagEl: HTMLElement | null = null;
-  private lastSweetSpotTag = '';
   private shopLayerEl: HTMLElement | null = null;
   private shopBubbleLayerEl: HTMLElement | null = null;
   private omegaLayerEl: HTMLElement | null = null;
@@ -268,19 +376,13 @@ export class WorldOverlayHudUi {
     number,
     {
       el: HTMLElement;
-      badgeWrap: HTMLElement | null;
-      barEl: HTMLElement | null;
-      segs: HTMLElement[];
       x: number;
       y: number;
-      charge: number;
-      state: string;
     }
   >();
   private readonly mineOreBarNodes = new Map<number, { key: string; el: HTMLElement }>();
   private readonly shopNodeCache = new Map<string, { el: HTMLElement; x: number; y: number }>();
   private readonly shopBubbleCache = new Map<string, { el: HTMLElement; x: number; y: number }>();
-  private readonly altarNodeCache = new Map<string, { el: HTMLElement; x: number; y: number }>();
   private readonly dmgNodePool: HTMLElement[] = [];
   private lastAutoDmgPopupAtMs = 0;
   private lastPlotLabelSyncAtMs = 0;
@@ -316,12 +418,6 @@ export class WorldOverlayHudUi {
       'fixed inset-0 pointer-events-none font-[var(--mam-font)] z-[15] overflow-hidden';
     this.dmgLayerEl.style.contain = 'layout style';
     document.body.appendChild(this.dmgLayerEl);
-
-    this.sweetSpotLayerEl = document.createElement('div');
-    this.sweetSpotLayerEl.id = 'sweetSpotLayer';
-    this.sweetSpotLayerEl.className =
-      'fixed inset-0 pointer-events-none font-[var(--mam-font)] z-[13] overflow-hidden';
-    document.body.appendChild(this.sweetSpotLayerEl);
 
     this.shopLayerEl = document.createElement('div');
     this.shopLayerEl.id = 'shopOverlayLayer';
@@ -361,7 +457,6 @@ export class WorldOverlayHudUi {
       this.omegaLayerEl.innerHTML = '';
       this.omegaLayerEl.dataset.key = '';
     }
-    this.updateSweetSpot(null);
   }
 
   public syncSlotLabelToScene(slotIndex: number): void {
@@ -402,10 +497,6 @@ export class WorldOverlayHudUi {
           rarity: ItemRarity;
           x: number;
           y: number;
-          ultCharge: number;
-          ultMaxCharge: number;
-          ultArmed: boolean;
-          ulting: boolean;
         }> = [];
         for (const a of anchors) {
           if (!a.visible) continue;
@@ -421,24 +512,16 @@ export class WorldOverlayHudUi {
             rarity: resolvedRarity,
             x: Math.round(a.labelX),
             y: Math.round(a.labelY),
-            ultCharge: a.ultCharge ?? 0,
-            ultMaxCharge: Math.max(1, a.ultMaxCharge ?? 5),
-            ultArmed: Boolean(a.ultArmed),
-            ulting: Boolean(a.ulting),
           });
         }
-        const key = items.map((item) => `${item.slotIndex}:${item.rarity}:${item.ultMaxCharge}`).join(',');
+        const key = items.map((item) => `${item.slotIndex}:${item.rarity}`).join(',');
         if (this.plotLayerEl.dataset.keys !== key) {
           this.plotLayerEl.dataset.keys = key;
           this.plotLayerEl.innerHTML = items
-            .map((item) => {
-              const segCount = Math.max(1, Math.min(5, Math.round(item.ultMaxCharge)));
-              const segsHtml = Array.from(
-                { length: segCount },
-                (_, si) => `<span class="mam-ult-seg" data-ult-seg="${si}"></span>`
-              ).join('');
-              return `<div class="absolute top-0 left-0 flex flex-col items-center gap-[3px] leading-none pointer-events-none select-none will-change-transform origin-bottom" data-label-slot="${item.slotIndex}"><div class="mam-ult-badge-wrap" data-ult-badge-wrap="true">${renderRarityBadgeHtml(item.rarity, '!ml-0')}</div><div class="mam-ult-charge-bar" data-ult-bar="true" data-ult-state="charging" data-charge="0" style="grid-template-columns: repeat(${segCount}, minmax(0, 1fr));">${segsHtml}</div></div>`;
-            })
+            .map(
+              (item) =>
+                `<div class="absolute top-0 left-0 flex flex-col items-center leading-none pointer-events-none select-none will-change-transform origin-bottom" data-label-slot="${item.slotIndex}">${renderRarityBadgeHtml(item.rarity, '!ml-0')}</div>`
+            )
             .join('');
           this.plotLabelCache.clear();
         }
@@ -447,55 +530,13 @@ export class WorldOverlayHudUi {
           if (!cached) {
             const el = this.plotLayerEl.querySelector<HTMLElement>(`[data-label-slot="${item.slotIndex}"]`);
             if (!el) continue;
-            const badgeWrap = el.querySelector<HTMLElement>('[data-ult-badge-wrap="true"]');
-            const barEl = el.querySelector<HTMLElement>('[data-ult-bar="true"]');
-            const segs = Array.from(el.querySelectorAll<HTMLElement>('[data-ult-seg]'));
-            cached = { el, badgeWrap, barEl, segs, x: NaN, y: NaN, charge: -1, state: '' };
+            cached = { el, x: NaN, y: NaN };
             this.plotLabelCache.set(item.slotIndex, cached);
           }
           if (cached.x !== item.x || cached.y !== item.y) {
             cached.x = item.x;
             cached.y = item.y;
             cached.el.style.transform = `translate3d(${item.x}px, ${item.y}px, 0) translate(-50%, -100%)`;
-          }
-          const nextState = item.ulting
-            ? 'active'
-            : item.ultArmed || item.ultCharge >= item.ultMaxCharge
-              ? 'ready'
-              : 'charging';
-          const maxSegs = Math.max(1, cached.segs.length || item.ultMaxCharge);
-          const displayCharge =
-            nextState === 'active' || nextState === 'ready'
-              ? maxSegs
-              : Math.max(0, Math.min(maxSegs, item.ultCharge));
-          if (cached.charge !== displayCharge || cached.state !== nextState) {
-            const prevState = cached.state;
-            cached.charge = displayCharge;
-            cached.state = nextState;
-            if (cached.barEl) {
-              cached.barEl.dataset.ultState = nextState;
-              cached.barEl.dataset.charge = String(displayCharge);
-              cached.barEl.classList.toggle('is-ult-ready', nextState === 'ready');
-              cached.barEl.classList.toggle('is-ult-active', nextState === 'active');
-            }
-            if (cached.badgeWrap) {
-              cached.badgeWrap.classList.toggle('is-ult-active', nextState === 'active');
-              if (nextState === 'active' && prevState !== 'active') {
-                if (!cached.badgeWrap.classList.contains('is-ult-pop')) {
-                  cached.badgeWrap.classList.add('is-ult-pop');
-                } else if (typeof cached.badgeWrap.getAnimations === 'function') {
-                  for (const anim of cached.badgeWrap.getAnimations()) {
-                    anim.cancel();
-                    anim.play();
-                  }
-                }
-              } else if (nextState !== 'active') {
-                cached.badgeWrap.classList.remove('is-ult-pop');
-              }
-            }
-            for (let si = 0; si < cached.segs.length; si++) {
-              cached.segs[si].classList.toggle('is-filled', si < displayCharge);
-            }
           }
         }
       }
@@ -582,7 +623,7 @@ export class WorldOverlayHudUi {
       return;
     }
 
-    const key = `mine:${bars.map((b) => `${b.id}:${b.meteorWeatherId ?? ''}:${b.pitEventKind ?? ''}`).join(',')}`;
+    const key = `mine:${bars.map((b) => `${b.id}:${b.variantKey}:${b.meteorWeatherId ?? ''}:${b.pitEventKind ?? ''}`).join(',')}`;
     if (this.oreBarLayerEl.dataset.keys !== key) {
       if (!this.oreBarLayerEl.dataset.keys?.startsWith('mine:')) {
         this.oreBarLayerEl.innerHTML = '';
@@ -595,9 +636,12 @@ export class WorldOverlayHudUi {
       const scratch = document.createElement('div');
       for (const b of bars) {
         activeIds.add(b.id);
-        const barKey = `${b.meteorWeatherId ?? ''}:${b.pitEventKind ?? ''}`;
+        const barKey = `${b.variantKey}:${b.meteorWeatherId ?? ''}:${b.pitEventKind ?? ''}`;
         const existing = this.mineOreBarNodes.get(b.id);
-        if (existing && existing.key === barKey) continue;
+        if (existing && existing.key === barKey) {
+          existing.el.style.display = '';
+          continue;
+        }
         if (existing) {
           existing.el.remove();
           this.oreBarCache.delete(`[data-ore-bar="${b.id}"]`);
@@ -609,11 +653,9 @@ export class WorldOverlayHudUi {
           this.mineOreBarNodes.set(b.id, { key: barKey, el: node });
         }
       }
-      for (const [id, existing] of this.mineOreBarNodes) {
-        if (!activeIds.has(id)) {
-          existing.el.remove();
-          this.mineOreBarNodes.delete(id);
-          this.oreBarCache.delete(`[data-ore-bar="${id}"]`);
+      for (const existing of this.mineOreBarNodes.values()) {
+        if (!activeIds.has(Number(existing.el.dataset.oreBar))) {
+          existing.el.style.display = 'none';
         }
       }
     }
@@ -666,59 +708,6 @@ export class WorldOverlayHudUi {
         hp,
         maxHp
       );
-    }
-  }
-
-  public updateSweetSpot(spot: SweetSpotScreen | null): void {
-    if (!this.sweetSpotLayerEl) return;
-    const { sceneMode, inspectedSlot, activeModal } = this.getUiContext();
-    if (!spot || (sceneMode !== 'mine' && sceneMode !== 'tower') || inspectedSlot !== null || activeModal !== 'none') {
-      if (this.sweetSpotWrapEl) {
-        this.sweetSpotWrapEl.style.display = 'none';
-      }
-      return;
-    }
-
-    if (!this.sweetSpotWrapEl) {
-      const wrap = document.createElement('div');
-      wrap.className = 'mam-sweet-spot-reticle';
-      wrap.dataset.sweetSpot = 'true';
-      wrap.innerHTML = `
-        <div class="mam-sweet-spot-zone"></div>
-        <div class="mam-sweet-spot-ring" data-sweet-ring="true"></div>
-        <div class="mam-sweet-spot-core"></div>
-        <span class="mam-sweet-spot-tag" data-sweet-tag="true">TAP!</span>
-      `;
-      this.sweetSpotLayerEl.appendChild(wrap);
-      this.sweetSpotWrapEl = wrap;
-      this.sweetSpotRingEl = wrap.querySelector<HTMLElement>('[data-sweet-ring="true"]');
-      this.sweetSpotTagEl = wrap.querySelector<HTMLElement>('[data-sweet-tag="true"]');
-    }
-
-    const baseScale = spot.isTowerShield ? 1.32 : spot.isMeteor ? 1.28 : 1;
-    const rx = Math.round(spot.x * 2) * 0.5;
-    const ry = Math.round(spot.y * 2) * 0.5;
-    this.sweetSpotWrapEl.style.display = 'block';
-    this.sweetSpotWrapEl.style.transform = `translate3d(${rx}px, ${ry}px, 0) translate(-50%, -50%) scale(calc(var(--mam-float-scale, 1) * ${baseScale}))`;
-    this.sweetSpotWrapEl.classList.toggle('is-in-window', spot.inWindow);
-
-    if (this.sweetSpotRingEl) {
-      // Contracts smoothly from 2.2 down to 0.42 across progress 0..1 (hits target zone at 0.56..0.90)
-      const ringScale = Math.max(0.36, 2.2 - spot.progress * 1.78);
-      this.sweetSpotRingEl.style.transform = `scale(${ringScale.toFixed(3)})`;
-    }
-    if (this.sweetSpotTagEl) {
-      const nextTag = spot.isTowerShield
-        ? spot.inWindow
-          ? 'BREAK!'
-          : 'SHIELD'
-        : spot.inWindow
-          ? 'STRIKE!'
-          : 'WAIT';
-      if (nextTag !== this.lastSweetSpotTag) {
-        this.lastSweetSpotTag = nextTag;
-        this.sweetSpotTagEl.textContent = nextTag;
-      }
     }
   }
 
@@ -843,7 +832,7 @@ export class WorldOverlayHudUi {
       if (entry.x !== rx || entry.y !== ry) {
         entry.x = rx;
         entry.y = ry;
-        entry.el.style.transform = `translate3d(${rx}px, ${ry}px, 0)`;
+        entry.el.style.translate = `${rx}px ${ry}px`;
       }
     }
     this.onTutorialDomArrowSync?.();
@@ -884,47 +873,24 @@ export class WorldOverlayHudUi {
       if (entry.x !== rx || entry.y !== ry) {
         entry.x = rx;
         entry.y = ry;
-        entry.el.style.transform = `translate3d(${rx}px, ${ry}px, 0)`;
+        entry.el.style.translate = `${rx}px ${ry}px`;
       }
     }
   }
 
-  public updateAltarAnchors(anchors: AltarPedestalAnchor[]): void {
-    if (!this.shopLayerEl) return;
-    if (this.getUiContext().sceneMode !== 'altar') {
-      if (this.shopLayerEl.dataset.keys?.startsWith('altar:')) {
-        this.shopLayerEl.innerHTML = '';
-        this.shopLayerEl.dataset.keys = '';
-        this.altarNodeCache.clear();
-      }
-      return;
+  public updateAltarAnchors(_anchors: AltarPedestalAnchor[]): void {
+    // Keep the Enchant Altar Zodiac Wheel free of floating name/chance badges
+    if (this.shopLayerEl?.dataset.keys?.startsWith('altar:')) {
+      this.shopLayerEl.innerHTML = '';
+      this.shopLayerEl.dataset.keys = '';
     }
-    const visible = anchors.filter((a) => a.visible);
-    const key = `altar:${visible.map((a) => `${a.id}:${a.highlighted ? 1 : 0}`).join(',')}`;
-    if (this.shopLayerEl.dataset.keys !== key) {
-      this.shopLayerEl.dataset.keys = key;
-      this.shopLayerEl.innerHTML = buildAltarAnchorsHtml(visible);
-      this.altarNodeCache.clear();
-      this.shopLayerEl.querySelectorAll<HTMLElement>('[data-altar-lbl]').forEach((el) => {
-        const id = el.dataset.altarLbl;
-        if (id) {
-          el.style.left = '0px';
-          el.style.top = '0px';
-          this.altarNodeCache.set(id, { el, x: NaN, y: NaN });
-        }
-      });
+  }
+
+  public updateFusionAnchors(_anchors: FusionIngredientAnchor[]): void {
+    // Keep the Chibi Fusion Synchro orbs clean without floating name/count badges
+    if (this.shopLayerEl?.dataset.keys?.startsWith('fusion:')) {
+      this.shopLayerEl.innerHTML = '';
+      this.shopLayerEl.dataset.keys = '';
     }
-    for (const a of visible) {
-      const entry = this.altarNodeCache.get(a.id);
-      if (!entry) continue;
-      const rx = Math.round(a.x);
-      const ry = Math.round(a.y);
-      if (entry.x !== rx || entry.y !== ry) {
-        entry.x = rx;
-        entry.y = ry;
-        entry.el.style.transform = `translate3d(${rx}px, ${ry}px, 0)`;
-      }
-    }
-    this.onTutorialDomArrowSync?.();
   }
 }

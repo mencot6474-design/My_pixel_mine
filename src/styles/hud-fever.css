@@ -1,5 +1,5 @@
 @layer components {
-  /* ═══ OVERCLOCK FEVER RAIN, SCREEN FX, ENCORE PILL & CUT-IN FX ═══ */
+  /* ═══ OVERCLOCK FEVER RAIN, SCREEN FX & CUT-IN FX ═══ */
   .mam-fever-screen-fx {
     position: absolute;
     inset: 0;
@@ -80,49 +80,6 @@
 
   .mam-fever-screen-fx.is-active .mam-fever-speedlines {
     animation-play-state: running;
-  }
-
-  .mam-fever-encore-pill {
-    position: absolute;
-    top: 86px;
-    left: 50%;
-    transform: translateX(-50%) scale(0.92);
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    padding: 4px 11px;
-    border-radius: 999px;
-    border: 2.5px solid #14111d;
-    background: linear-gradient(180deg, #ecfeff 0%, #67e8f9 100%);
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity 180ms ease, transform 180ms ease;
-    z-index: 4;
-  }
-
-  .mam-fever-encore-pill.is-visible {
-    opacity: 1;
-    transform: translateX(-50%) scale(1);
-  }
-
-  .mam-fever-encore-pip {
-    width: 9px;
-    height: 9px;
-    transform: rotate(45deg);
-    border: 1.5px solid #14111d;
-    border-radius: 2px;
-    background: #fde047;
-    transition: background-color 140ms ease, transform 140ms ease;
-  }
-
-  .mam-fever-encore-pip.is-next {
-    background: #22d3ee;
-    transform: rotate(45deg) scale(1.22);
-  }
-
-  .mam-fever-encore-pip.is-spent {
-    background: rgba(20, 17, 29, 0.24);
-    transform: rotate(45deg) scale(0.82);
   }
 
   .mam-fever-cutin {
@@ -336,11 +293,6 @@
     line-height: 1;
     white-space: nowrap;
     transform: skewX(-8deg);
-  }
-
-  .mam-fever-cutin-tag.is-encore {
-    background: linear-gradient(90deg, #22d3ee 0%, #fde047 100%);
-    color: #14111d;
   }
 
   .mam-cutin-rarity {

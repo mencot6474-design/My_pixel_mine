@@ -290,7 +290,7 @@
       var(--mam-m-accent-hi) 100%
     );
     background-size: 44px 44px;
-    animation: mam-tape-rail-move 2s linear infinite reverse;
+    animation: none;
   }
 
   .mam-rail-stud {
@@ -326,7 +326,7 @@
       var(--mam-m-accent-hi) 100%
     );
     background-size: 44px 44px;
-    animation: mam-tape-rail-move 1.8s linear infinite;
+    animation: none;
     position: relative;
     overflow: hidden;
   }
@@ -352,7 +352,6 @@
     border-radius: 0 10px 10px 0;
     margin-left: -12px;
     margin-right: 10px;
-    animation-direction: reverse;
   }
 
   @keyframes mam-plaque-glint {
@@ -393,16 +392,7 @@
   }
 
   .mam-title-plaque::before {
-    content: '';
-    position: absolute;
-    top: -20%;
-    left: -40%;
-    width: 30%;
-    height: 150%;
-    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.4), transparent);
-    transform: skewX(-24deg);
-    animation: mam-plaque-glint 4.2s ease-in-out infinite;
-    pointer-events: none;
+    content: none;
   }
 
   .mam-title-plaque::after {
@@ -472,19 +462,14 @@
     box-shadow: none;
     color: #14111d;
     text-shadow: none !important;
-    transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.12s cubic-bezier(0.34, 1.56, 0.64, 1);
+    transition: none;
   }
 
   .mam-tab-btn:hover {
     background: #fde047;
     border-color: #14111d;
     color: #14111d;
-    transform: scale(0.95) rotate(-1.2deg);
     z-index: 5;
-  }
-
-  .mam-tab-btn:nth-child(even):hover {
-    transform: scale(0.95) rotate(1.2deg);
   }
 
   .mam-tab-btn.active {

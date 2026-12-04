@@ -1,4 +1,4 @@
-import { STAGE_PEDESTAL_COUNT } from '../game3d/MineWorldPalette';
+import { STAGE_PEDESTAL_COUNT } from './WorldPalettes';
 import { CHIBI_MAX_STARS } from './GameData';
 import {
   getOmegaBossById,
@@ -196,27 +196,6 @@ export function applyOmegaSquadStrikeDomain(
     1,
     Math.round(st.dmg * Math.max(0.05, attackIntervalSec) * critMult)
   );
-  const { newTier, tierUp } = addOmegaBattleDamage(battle, dmgDealt);
-  return { dmgDealt, isCrit, newTier, tierUp };
-}
-
-/** Applies a player manual tap hit against the Omega Boss. */
-export function applyOmegaTapDamageDomain(
-  ctx: Pick<OmegaBossContext, 'omegaBattle'>,
-  baseTapDmg: number,
-  baseCritChance = 0.15,
-  baseCritMult = 2.5,
-  rng: () => number = Math.random
-): OmegaStrikeResult {
-  const battle = ctx.omegaBattle;
-  if (!battle || baseTapDmg <= 0) {
-    return { dmgDealt: 0, isCrit: false, newTier: battle?.currentTier ?? 0, tierUp: false };
-  }
-  const critChance = Math.min(0.95, baseCritChance);
-  const isCrit = rng() < critChance;
-  const critMult = isCrit ? baseCritMult : 1;
-  const dmgDealt = Math.max(1, Math.round(baseTapDmg * critMult));
-  battle.tapCount += 1;
   const { newTier, tierUp } = addOmegaBattleDamage(battle, dmgDealt);
   return { dmgDealt, isCrit, newTier, tierUp };
 }

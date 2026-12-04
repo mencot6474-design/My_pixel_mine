@@ -1,12 +1,10 @@
 import { assetUrl } from '../game/AssetUrl';
-import type { ItemRarity } from '../game/GameData';
 import { fmtInt, fmtMoney } from '../game/NumberFormat';
 import type { OverclockTier } from '../game/OverclockDomain';
-import type { SceneMode } from '../game3d/MineScene3D';
+import type { SceneMode } from '../game/StageContract';
 import { hudIconHtml, riftShardIconHtml } from './HudIcons';
 import {
   formatCountdownTimer,
-  renderRarityBadgeHtml,
   TW_BADGE_BASE,
   TW_CURRENCY_BAR,
   TW_PLUS_BTN,
@@ -28,7 +26,6 @@ export function shouldShowTwinTrialHudButton(sceneMode: SceneMode, trialVisible:
 export function renderAudioControlsHtml(opts: {
   floating: boolean;
   muted: boolean;
-  cameraLocked: boolean;
   fps?: number;
   quickButtonsHtml?: string;
   twinTrial?: {
@@ -37,7 +34,7 @@ export function renderAudioControlsHtml(opts: {
     remainingSec: number;
   };
 }): string {
-  const { floating, muted, cameraLocked, fps = 0 } = opts;
+  const { floating, muted, fps = 0 } = opts;
   const audioIcon = muted
     ? `<svg viewBox="0 0 28 28" width="24" height="24" fill="none" aria-hidden="true">
         <defs>
@@ -70,23 +67,6 @@ export function renderAudioControlsHtml(opts: {
     <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" stroke="#14111d" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
   </svg>`;
   const gearFrameCls = 'border-[#14111d] bg-[#fff8e7]';
-  const camFrameCls = cameraLocked
-    ? 'border-[#14111d] bg-[#fde047]'
-    : gearFrameCls;
-  const camIcon = cameraLocked
-    ? `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" aria-hidden="true">
-        <path d="M3 9.5a2 2 0 0 1 2-2h2l1.1-1.7A1.5 1.5 0 0 1 9.35 5h4.3a1.5 1.5 0 0 1 1.25.8L16 7.5h2a2 2 0 0 1 2 2v7.2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9.5Z" fill="#ffffff" stroke="#14111d" stroke-width="2" stroke-linejoin="round"/>
-        <circle cx="10.2" cy="13" r="3" fill="#bae6fd" stroke="#14111d" stroke-width="1.8"/>
-        <rect x="14.2" y="12.5" width="7.5" height="6.5" rx="1.6" fill="#ff3b5c" stroke="#14111d" stroke-width="1.8"/>
-        <path d="M16 12.5v-1.4a2 2 0 0 1 4 0v1.4" stroke="#14111d" stroke-width="1.8" stroke-linecap="round"/>
-        <circle cx="18" cy="15.8" r="1" fill="#fde047"/>
-      </svg>`
-    : `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" aria-hidden="true">
-        <path d="M3 9.5a2 2 0 0 1 2-2h2l1.1-1.7A1.5 1.5 0 0 1 9.35 5h5.3a1.5 1.5 0 0 1 1.25.8L17 7.5h2a2 2 0 0 1 2 2v7.2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9.5Z" fill="#ffffff" stroke="#14111d" stroke-width="2" stroke-linejoin="round"/>
-        <circle cx="12" cy="13.2" r="3.4" fill="#38bdf8" stroke="#14111d" stroke-width="1.9"/>
-        <circle cx="10.9" cy="12.1" r="1" fill="#ffffff"/>
-        <path d="M7.5 21.4l-2-1.8m11 1.8 2-1.8" stroke="#14111d" stroke-width="2" stroke-linecap="round"/>
-      </svg>`;
   const utilBtnCls =
     'w-12 h-12 @max-[720px]:w-10 @max-[720px]:h-10 rounded-2xl border-[2.5px] flex items-center justify-center cursor-pointer touch-manipulation transition-[transform,filter] duration-150 ease-out hover:scale-[0.95] hover:-rotate-2 even:hover:rotate-2 hover:brightness-105 active:scale-90 pointer-events-auto';
 
@@ -123,7 +103,7 @@ export function renderAudioControlsHtml(opts: {
   const quickRowHtml = opts.quickButtonsHtml ?? '';
 
   return `
-    <div class="${placementCls} flex flex-col items-end gap-2 @max-[720px]:gap-1.5 pointer-events-none">
+    <div class="${placementCls} flex flex-col items-end gap-2 @max-[720px]:gap-1.5 pointer-events-none" data-hud-dock="true">
       <div class="flex items-center gap-2 @max-[720px]:gap-1.5 pointer-events-none">
         <div
           class="h-12 @max-[720px]:h-10 px-2.5 @max-[720px]:px-2 rounded-2xl border-[2.5px] border-[#14111d] bg-[#fff8e7] flex items-center gap-1.5 select-none pointer-events-auto"
@@ -139,16 +119,6 @@ export function renderAudioControlsHtml(opts: {
             <span data-fps-value>${fpsText}</span> <span class="text-[10px] @max-[720px]:text-[9px] text-[#64748b] font-black">FPS</span>
           </span>
         </div>
-        <button
-          class="${utilBtnCls} ${camFrameCls}"
-          data-action="toggle-camera-lock"
-          data-camera-locked="${cameraLocked ? 'true' : 'false'}"
-          title="${cameraLocked ? 'Camera Locked (Front + Zoom Only) — Click to Unlock' : 'Lock Camera Front (Zoom Only)'}"
-          aria-label="${cameraLocked ? 'Unlock Camera' : 'Lock Camera Front'}"
-          aria-pressed="${cameraLocked ? 'true' : 'false'}"
-        >
-          ${camIcon}
-        </button>
         <button
           class="${utilBtnCls} ${gearFrameCls}"
           data-action="open-settings"
@@ -181,6 +151,7 @@ export function renderCurrencyRailHtml(opts: {
   dpsAboveHtml?: string;
   quickButtonsHtml?: string;
   audioBelowHtml?: string;
+  inlineControlsHtml?: string;
 }): string {
   const posCls = opts.topAlign
     ? 'top-[14px] right-4'
@@ -197,8 +168,10 @@ export function renderCurrencyRailHtml(opts: {
     ? `<div class="flex items-center gap-2 mt-0.5">${opts.quickButtonsHtml}</div>`
     : '';
 
+  const inlineControls = opts.inlineControlsHtml ?? '';
+
   return `
-    <div class="absolute ${posCls} flex flex-col items-end gap-1.5">
+    <div class="absolute ${posCls} flex flex-col items-end gap-1.5" data-hud-dock="true">
       ${opts.dpsAboveHtml ?? ''}
       <div class="flex items-center gap-2">
         <div class="${TW_CURRENCY_BAR} px-9">
@@ -206,20 +179,13 @@ export function renderCurrencyRailHtml(opts: {
           <span class="text-[20px] @max-[720px]:text-[17px] leading-none font-black tabular-nums text-[#14111d] text-center" data-hud-gems="true">${fmtInt(opts.gems)}</span>
           ${plusBtn}
         </div>
+        ${inlineControls}
       </div>
       ${cashBar}
       ${quickRow}
       ${opts.audioBelowHtml ?? ''}
     </div>
   `;
-}
-
-const FEVER_CORNER_SVG = `<svg viewBox="0 0 40 40" width="40" height="40" fill="none" aria-hidden="true"><path d="M5 34V11C5 7.7 7.7 5 11 5H34C36.2 5 38 6.8 38 9C38 11.2 36.2 13 34 13H13V34C13 36.2 11.2 38 9 38C6.8 38 5 36.2 5 34Z" fill="currentColor" stroke="#14111d" stroke-width="3" stroke-linejoin="round"/></svg>`;
-
-export interface FeverEncoreHudInfo {
-  remaining: number;
-  completed: number;
-  total: number;
 }
 
 function getFeverBurstCopy(tier: 0 | OverclockTier): {
@@ -229,8 +195,8 @@ function getFeverBurstCopy(tier: 0 | OverclockTier): {
   const safeTier: 0 | OverclockTier = tier === 2 || tier === 3 ? tier : 1;
   if (safeTier === 3) {
     return {
-      ticker: 'HYPER ENCORE // 5x SQUAD ULT // OVERDRIVE // HYPER ENCORE //',
-      title: 'HYPER ENCORE!!',
+      ticker: 'HYPER FEVER // LV.3 // MAXIMUM OVERDRIVE // HYPER FEVER //',
+      title: 'HYPER FEVER LV.3!',
     };
   }
   if (safeTier === 2) {
@@ -245,44 +211,15 @@ function getFeverBurstCopy(tier: 0 | OverclockTier): {
   };
 }
 
-function buildFeverEncorePipsHtml(encore?: FeverEncoreHudInfo): string {
-  const total = Math.max(0, encore?.total ?? 0);
-  const completed = Math.max(0, Math.min(total, encore?.completed ?? 0));
-  const remaining = Math.max(0, Math.min(total, encore?.remaining ?? 0));
-  let pips = '';
-  for (let i = 0; i < Math.max(5, total); i++) {
-    const isSpent = i < completed;
-    const isNext = i === completed && remaining > 0;
-    pips += `<span class="mam-fever-encore-pip ${isSpent ? 'is-spent' : isNext ? 'is-next' : 'is-ready'}"></span>`;
-  }
-  return `
-    <span class="text-[10px] font-black italic uppercase tracking-[0.08em] text-[#14111d]">HYPER ENCORE</span>
-    <span class="flex items-center gap-1">${pips}</span>
-    <span class="mam-pill-xs bg-[#14111d] text-[#67e8f9] tabular-nums" data-fever-encore-count="true">${remaining}/${total || 5}</span>
-  `;
-}
-
 export function renderFeverScreenFxHtml(
   active: boolean,
-  tier: 0 | OverclockTier = active ? 1 : 0,
-  encore?: FeverEncoreHudInfo
+  tier: 0 | OverclockTier = active ? 1 : 0
 ): string {
   const effectiveTier: 0 | OverclockTier = active ? (tier === 2 || tier === 3 ? tier : 1) : 0;
   const copy = getFeverBurstCopy(effectiveTier);
-  const showEncore = active && effectiveTier === 3 && (encore?.total ?? 0) > 0;
   return `
     <div class="mam-fever-screen-fx ${active ? 'is-active' : ''}" data-fever-screen-fx="true" data-fever-tier="${effectiveTier}" aria-hidden="true">
       <div class="mam-fever-speedlines"></div>
-      <div class="mam-fever-vignette"></div>
-      <div class="mam-fever-frame"><div class="mam-fever-frame-spin"></div></div>
-      <span class="mam-fever-corner is-tl">${FEVER_CORNER_SVG}</span>
-      <span class="mam-fever-corner is-tr">${FEVER_CORNER_SVG}</span>
-      <span class="mam-fever-corner is-bl">${FEVER_CORNER_SVG}</span>
-      <span class="mam-fever-corner is-br">${FEVER_CORNER_SVG}</span>
-      <div class="mam-fever-encore-pill ${showEncore ? 'is-visible' : ''}" data-fever-encore-pill="true">
-        ${buildFeverEncorePipsHtml(encore)}
-      </div>
-      <div class="mam-fever-cutin" data-fever-cutin="true"></div>
       <div class="mam-fever-burst" data-fever-burst="true">
         <div class="mam-fever-fold-crease"></div>
         <div class="mam-fever-ticker" data-fever-ticker="true">${copy.ticker}</div>
@@ -302,8 +239,7 @@ export function syncFeverScreenFxDom(
   inMine: boolean,
   active: boolean,
   triggerBurst: boolean,
-  tier: 0 | OverclockTier = active ? 1 : 0,
-  encore?: FeverEncoreHudInfo
+  tier: 0 | OverclockTier = active ? 1 : 0
 ): void {
   const fx = root.querySelector<HTMLElement>('[data-fever-screen-fx="true"]');
   if (!fx) return;
@@ -316,26 +252,6 @@ export function syncFeverScreenFxDom(
     const titleEl = fx.querySelector<HTMLElement>('[data-fever-title="true"]');
     if (tickerEl) tickerEl.textContent = copy.ticker;
     if (titleEl) titleEl.textContent = copy.title;
-  }
-  const encorePill = fx.querySelector<HTMLElement>('[data-fever-encore-pill="true"]');
-  if (encorePill) {
-    const showEncore = active && inMine && effectiveTier === 3 && (encore?.total ?? 0) > 0;
-    encorePill.classList.toggle('is-visible', showEncore);
-    if (showEncore) {
-      const nextKey = `${encore?.remaining ?? 0}:${encore?.completed ?? 0}:${encore?.total ?? 0}`;
-      if (encorePill.dataset.encoreKey !== nextKey) {
-        encorePill.dataset.encoreKey = nextKey;
-        encorePill.innerHTML = buildFeverEncorePipsHtml(encore);
-      }
-    } else if (encorePill.dataset.encoreKey) {
-      delete encorePill.dataset.encoreKey;
-    }
-  }
-  if (!active || !inMine) {
-    const cutinEl = fx.querySelector<HTMLElement>('[data-fever-cutin="true"]');
-    if (cutinEl) {
-      cutinEl.classList.remove('is-showing');
-    }
   }
   if (triggerBurst && active && inMine) {
     const burst = fx.querySelector<HTMLElement>('[data-fever-burst="true"]');
@@ -360,125 +276,6 @@ function restartCssAnimClass(el: HTMLElement, cls: string): void {
   }
   el.classList.remove(cls);
   el.classList.add(cls);
-}
-
-function escapeCutInText(raw: string): string {
-  return raw.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
-
-const VALID_CUTIN_RARITIES = new Set<ItemRarity>([
-  'common',
-  'uncommon',
-  'rare',
-  'epic',
-  'legendary',
-  'rainbow',
-  'mythic',
-  'exotic',
-  'secret',
-  'fusion',
-  'limited',
-  'twin',
-  'novel',
-  'omega',
-  'anomaly',
-]);
-
-function normalizeCutInRarity(raw: string): ItemRarity {
-  const lower = raw.toLowerCase() as ItemRarity;
-  return VALID_CUTIN_RARITIES.has(lower) ? lower : 'common';
-}
-
-const preloadedCutInPortraits = new Set<string>();
-
-function preloadCutInPortrait(src: string): void {
-  if (typeof Image === 'undefined' || preloadedCutInPortraits.has(src)) return;
-  preloadedCutInPortraits.add(src);
-  const img = new Image();
-  img.decoding = 'async';
-  img.src = src;
-  if (typeof img.decode === 'function') {
-    void img.decode().catch(() => {});
-  }
-}
-
-/** Triggers a widescreen cyber-anime slash cut-in banner with real rarity badge when a Chibi fires an Ult during Fever Lv.2/Lv.3. */
-export function triggerFeverUltCutInDom(
-  root: HTMLElement,
-  info: {
-    chibiId: string;
-    name: string;
-    rarity: string;
-    accentColor: string;
-    isEncore: boolean;
-    encoreIndex: number;
-    encoreTotal: number;
-    tier: 0 | OverclockTier;
-  }
-): void {
-  const cutinEl = root.querySelector<HTMLElement>('[data-fever-cutin="true"]');
-  if (!cutinEl) return;
-  const tagText = info.isEncore
-    ? `ENCORE ${info.encoreIndex}/${info.encoreTotal}`
-    : info.tier === 3
-      ? 'HYPER ULT!'
-      : 'FEVER ULT!';
-  const safeRarity = normalizeCutInRarity(info.rarity);
-  const safeAccent = /^#[0-9a-fA-F]{3,8}$/.test(info.accentColor) ? info.accentColor : '#38bdf8';
-  const portraitSrc = assetUrl(`chibi/${encodeURIComponent(info.chibiId)}/attack.webp`);
-  preloadCutInPortrait(portraitSrc);
-  const mode = info.isEncore ? 'encore' : info.tier === 3 ? 'hyper' : 'super';
-
-  cutinEl.style.setProperty('--cutin-accent', safeAccent);
-  cutinEl.dataset.cutinMode = mode;
-
-  const hasQuery = typeof cutinEl.querySelector === 'function';
-  let wmEl = hasQuery ? cutinEl.querySelector<HTMLElement>('[data-cutin-watermark="true"]') : null;
-  let imgEl = hasQuery ? cutinEl.querySelector<HTMLImageElement>('[data-cutin-img="true"]') : null;
-  let tagEl = hasQuery ? cutinEl.querySelector<HTMLElement>('[data-cutin-tag="true"]') : null;
-  let rarityEl = hasQuery ? cutinEl.querySelector<HTMLElement>('[data-cutin-rarity-slot="true"]') : null;
-  let nameEl = hasQuery ? cutinEl.querySelector<HTMLElement>('[data-cutin-name="true"]') : null;
-
-  if (!wmEl || !imgEl || !tagEl || !rarityEl || !nameEl) {
-    const safeName = escapeCutInText(info.name);
-    const rarityBadgeHtml = renderRarityBadgeHtml(safeRarity, '!ml-0 mam-cutin-rarity');
-    cutinEl.dataset.cutinRarity = safeRarity;
-    cutinEl.innerHTML = `
-      <div class="mam-fever-cutin-plate" aria-hidden="true">
-        <div class="mam-fever-cutin-bg"></div>
-        <div class="mam-fever-cutin-halftone"></div>
-        <div class="mam-fever-cutin-speedlines"></div>
-        <div class="mam-fever-cutin-watermark" data-cutin-watermark="true">${tagText}</div>
-        <div class="mam-fever-cutin-glint"></div>
-        <div class="mam-fever-cutin-chevrons">&gt;&gt;&gt;</div>
-      </div>
-      <div class="mam-fever-cutin-portrait-wrap" aria-hidden="true">
-        <div class="mam-fever-cutin-aura"></div>
-        <img class="mam-fever-cutin-img" data-cutin-img="true" src="${portraitSrc}" alt="" decoding="async" draggable="false" />
-      </div>
-      <div class="mam-fever-cutin-body">
-        <div class="mam-fever-cutin-meta">
-          <span class="mam-fever-cutin-tag ${info.isEncore ? 'is-encore' : ''}" data-cutin-tag="true">${tagText}</span>
-          <span class="contents" data-cutin-rarity-slot="true">${rarityBadgeHtml}</span>
-        </div>
-        <div class="mam-fever-cutin-name" data-cutin-name="true">${safeName}</div>
-        <div class="mam-fever-cutin-bar" aria-hidden="true"><span class="mam-fever-cutin-bar-fill"></span></div>
-      </div>
-    `;
-  } else {
-    wmEl.textContent = tagText;
-    tagEl.textContent = tagText;
-    tagEl.classList.toggle('is-encore', info.isEncore);
-    nameEl.textContent = info.name;
-    if (imgEl.getAttribute('src') !== portraitSrc) {
-      imgEl.setAttribute('src', portraitSrc);
-    }
-    if (cutinEl.dataset.cutinRarity !== safeRarity) {
-      cutinEl.dataset.cutinRarity = safeRarity;
-      rarityEl.innerHTML = renderRarityBadgeHtml(safeRarity, '!ml-0 mam-cutin-rarity');
-    }
-  }
-  restartCssAnimClass(cutinEl, 'is-showing');
 }
 
 export function renderMineQuickButtonsHtml(opts: {
@@ -542,7 +339,7 @@ export function renderMineChromeHtml(opts: {
   return `
     <div class="${modalOpen ? 'hidden pointer-events-none' : 'contents'}">
       ${opts.weatherHtml}
-      <div class="${TW_TOP_CENTER} flex flex-wrap items-center justify-center gap-2.5 @max-[720px]:gap-1.5">
+      <div class="${TW_TOP_CENTER} flex flex-wrap items-center justify-center gap-2.5 @max-[720px]:gap-1.5" data-hud-dock="true">
         <button class="${TW_SHOPS_PILL} whitespace-nowrap" data-action="shops-pill" title="Go to Shop Plaza">
           ${hudIconHtml('shops', 28, 'Plaza')}
           <span>Plaza</span>
@@ -581,7 +378,7 @@ export function renderMineChromeHtml(opts: {
         </button>
       </div>
 
-      <div class="absolute left-4 @max-[720px]:left-2.5 top-1/2 -translate-y-1/2 flex flex-col gap-2.5 @max-[720px]:gap-2">
+      <div class="absolute left-4 @max-[720px]:left-2.5 top-1/2 -translate-y-1/2 flex flex-col gap-2.5 @max-[720px]:gap-2" data-hud-dock="true">
         <button class="${TW_SIDE_BTN_RAINBOW}" data-action="open-shop" title="Premium Shop">
           ${hudIconHtml('shopBasket', 44, 'Shop')}
           <span class="text-[14px] font-black leading-none text-[#14111d]">Shop</span>
@@ -631,7 +428,7 @@ export function applyHudViewportScale(root: HTMLElement): void {
   }
   root.style.transformOrigin = 'top left';
   root.dataset.hudCompact = logicalW < 920 ? 'true' : 'false';
-  root.dataset.hudPotsAbove = logicalW < 1080 ? 'true' : 'false';
+  root.dataset.hudPotsAbove = logicalW < 1120 ? 'true' : 'false';
   root.dataset.hudDpsAbove = logicalW < 1140 ? 'true' : 'false';
   root.dataset.hudShort = logicalH < 640 ? 'true' : 'false';
 

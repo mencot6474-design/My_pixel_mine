@@ -1,12 +1,17 @@
 import { audio } from '../audio/AudioManager';
 import { cgTryMidgameAd } from '../sdk/crazygames';
-import { OreHpScreen, PlotAnchorScreen, SceneMode, SweetSpotScreen } from '../game3d/MineScene3D';
-import type { PlotUltFiredInfo } from '../game3d/PlotAttackController3D';
-import { type LootVacuumBreakKind, spawnLootVacuumParticles } from './LootVacuumFx';
-import { TowerOreBarScreen } from '../game3d/TowerArena3D';
-import { AltarPedestalAnchor, ShopChibiBubbleAnchor, ShopStationAnchor, ShopStationId } from '../game3d/ShopWorld3D';
+import {
+  AltarPedestalAnchor,
+  FusionIngredientAnchor,
+  OreHpScreen,
+  PlotAnchorScreen,
+  SceneMode,
+  ShopChibiBubbleAnchor,
+  ShopStationAnchor,
+  ShopStationId,
+  TowerOreBarScreen,
+} from '../game/StageContract';
 import { getWorldById, getWorldIndex } from '../game/GameData';
-import { gameSettings } from '../game/GameSettings';
 import { GameState } from '../game/GameState';
 import type { OverclockTier } from '../game/OverclockDomain';
 import { WeatherId } from '../game/WeatherData';
@@ -23,7 +28,6 @@ import { FusionHudUi } from './FusionHudUi';
 import { HotbarHudUi } from './HotbarHudUi';
 import {
   applyHudViewportScale,
-  type FeverEncoreHudInfo,
   renderAudioControlsHtml,
   renderCurrencyRailHtml,
   renderFeverScreenFxHtml,
@@ -31,7 +35,6 @@ import {
   renderMineQuickButtonsHtml,
   shouldShowTwinTrialHudButton,
   syncFeverScreenFxDom,
-  triggerFeverUltCutInDom,
   updateFpsBadgeDom,
 } from './HudChromeRenderer';
 import { HudTowerBridge, type TowerSceneOps } from './HudTowerBridge';
@@ -89,7 +92,6 @@ export class GameHud {
   private inspectedSlot: number | null = null;
   private adPaused = false;
   private lastRenderViewKey = '';
-  private lastRenderedModal: ModalKind = 'none';
   private lastNotifiedModalOpen = false;
   private onModalVisibilityChange?: (open: boolean) => void;
   private currentFps = 0;
@@ -236,8 +238,8 @@ export class GameHud {
       onOverclockChange: this.onOverclockChange,
       updateCurrencyLiveValues: () => this.updateCurrencyLiveValues(),
       updateViewportScale: () => this.updateViewportScale(),
-      syncFeverScreenFx: (active, burst, tier, encore) =>
-        this.syncFeverScreenFx(active, burst, tier, encore),
+      syncFeverScreenFx: (active, burst, tier) =>
+        this.syncFeverScreenFx(active, burst, tier),
       syncTowerSceneVisual: () => this.syncTowerSceneVisual(),
       pushToast: (msg) => this.pushToast(msg),
       render: () => this.render(),
@@ -246,15 +248,6 @@ export class GameHud {
 
   public updateOreBars(bars: OreHpScreen[]): void {
     this.worldOverlayUi.updateOreBars(bars);
-  }
-
-  public updateSweetSpot(spot: SweetSpotScreen | null): void {
-    this.worldOverlayUi.updateSweetSpot(spot);
-  }
-
-  public spawnLootVacuum(originX: number, originY: number, kind: LootVacuumBreakKind): void {
-    if (this.sceneMode !== 'mine' || this.activeModal !== 'none' || this.inspectedSlot !== null) return;
-    spawnLootVacuumParticles(this.root, originX, originY, kind);
   }
 
   public updateTowerOreBars(bars: TowerOreBarScreen[]): void {
@@ -399,13 +392,6 @@ export class GameHud {
     this.towerBridge.syncTowerSceneVisual();
   }
 
-  public handleTowerTargetClick(
-    targetOreIndex: number | null,
-    opts?: { isShieldBreak?: boolean }
-  ): { dmg: number; broken?: boolean; isCrit?: boolean; shieldBroken?: boolean; shieldShaved?: boolean } | undefined {
-    return this.towerBridge.handleTowerTargetClick(targetOreIndex, opts);
-  }
-
   public handleTowerFighterStrike(
     slotIndex: number,
     targetOreIndex: number | null,
@@ -420,10 +406,6 @@ export class GameHud {
       beatIndex,
       isFinisher
     );
-  }
-
-  public handleTowerMonolithClick(): { dmg: number } | undefined {
-    return this.towerBridge.handleTowerMonolithClick();
   }
 
   public openShopStation(station: ShopStationId): void {
@@ -470,6 +452,10 @@ export class GameHud {
     this.worldOverlayUi.updateAltarAnchors(anchors);
   }
 
+  public updateFusionAnchors(anchors: FusionIngredientAnchor[]): void {
+    this.worldOverlayUi.updateFusionAnchors(anchors);
+  }
+
   public pushToast(text: string): void {
     const id = this.nextToastId++;
     this.toasts.push({ id, text });
@@ -497,7 +483,6 @@ export class GameHud {
     return renderAudioControlsHtml({
       floating,
       muted: audio.isMuted(),
-      cameraLocked: gameSettings.get().cameraLocked,
       fps: this.currentFps,
       quickButtonsHtml,
       twinTrial: {
@@ -520,6 +505,7 @@ export class GameHud {
     showAudioBelow?: boolean;
     showDpsAbove?: boolean;
     quickButtonsHtml?: string;
+    inlineControlsHtml?: string;
   }): string {
     return renderCurrencyRailHtml({
       gems: this.state.gems,
@@ -530,6 +516,7 @@ export class GameHud {
       dpsAboveHtml: opts.showDpsAbove ? this.weatherDpsUi.renderInlineDpsMeter() : '',
       quickButtonsHtml: opts.quickButtonsHtml,
       audioBelowHtml: opts.showAudioBelow ? this.renderAudioToggleBtn(false) : '',
+      inlineControlsHtml: opts.inlineControlsHtml,
     });
   }
 
@@ -552,10 +539,8 @@ export class GameHud {
     }
     const viewKey = `${this.sceneMode}:${this.activeModal}:${this.inspectedSlot ?? 'none'}`;
     const sameView = viewKey === this.lastRenderViewKey;
-    const shouldAnimateModal = this.activeModal !== 'none' && this.activeModal !== this.lastRenderedModal;
     const savedScrolls = sameView ? captureRootScrolls(this.root) : [];
     this.lastRenderViewKey = viewKey;
-    this.lastRenderedModal = this.activeModal;
     this.root.dataset.hudTrial = shouldShowTwinTrialHudButton(this.sceneMode, this.state.isTwinTrialVisible())
       ? 'true'
       : 'false';
@@ -627,10 +612,6 @@ export class GameHud {
       refreshPotionTimersInDom(this.root, this.state);
       this.renderToasts();
     } finally {
-      if (shouldAnimateModal) {
-        this.root.querySelector('[data-backdrop="true"]')?.classList.add('mam-backdrop-enter');
-        this.root.querySelector('.mam-modal')?.classList.add('mam-modal-enter');
-      }
       if (savedScrolls.length > 0) {
         restoreRootScrolls(this.root, savedScrolls);
       }
@@ -640,46 +621,22 @@ export class GameHud {
 
   private renderFeverScreenFx(): string {
     const ocSnap = this.state.getOverclockSnapshot();
-    return renderFeverScreenFxHtml(this.sceneMode === 'mine' && ocSnap.active, ocSnap.tier, {
-      remaining: ocSnap.encoreRemaining,
-      completed: ocSnap.encoreCompleted,
-      total: ocSnap.encoreTotal,
-    });
+    return renderFeverScreenFxHtml(this.sceneMode === 'mine' && ocSnap.active, ocSnap.tier);
   }
 
   private syncFeverScreenFx(
     active: boolean,
     triggerBurst: boolean,
-    tier: 0 | OverclockTier = active ? 1 : 0,
-    encore?: FeverEncoreHudInfo
+    tier: 0 | OverclockTier = active ? 1 : 0
   ): void {
-    syncFeverScreenFxDom(this.root, this.sceneMode === 'mine', active, triggerBurst, tier, encore);
-  }
-
-  public triggerFeverUltCutIn(info: PlotUltFiredInfo): void {
-    if (this.sceneMode !== 'mine' || this.activeModal !== 'none') return;
-    if (info.overclockTier < 2) return;
-    triggerFeverUltCutInDom(this.root, {
-      chibiId: info.def.id,
-      name: info.def.name,
-      rarity: info.def.rarity,
-      accentColor: info.accentColor,
-      isEncore: info.isEncore,
-      encoreIndex: info.encoreIndex,
-      encoreTotal: info.encoreTotal,
-      tier: info.overclockTier,
-    });
+    syncFeverScreenFxDom(this.root, this.sceneMode === 'mine', active, triggerBurst, tier);
   }
 
   public syncOverclockHudLive(): void {
     if (this.sceneMode !== 'mine') return;
     const ocSnap = this.state.getOverclockSnapshot();
     this.weatherDpsUi.syncOverclockWidget(this.root);
-    this.syncFeverScreenFx(ocSnap.active, false, ocSnap.tier, {
-      remaining: ocSnap.encoreRemaining,
-      completed: ocSnap.encoreCompleted,
-      total: ocSnap.encoreTotal,
-    });
+    this.syncFeverScreenFx(ocSnap.active, false, ocSnap.tier);
   }
 
   private renderActiveModal(): string {
@@ -703,10 +660,6 @@ export class GameHud {
     });
   }
 
-  public handleOmegaBossTap(sx: number, sy: number) {
-    return this.omegaBridge.handleOmegaBossTap(sx, sy);
-  }
-
   public handleOmegaFighterStrike(
     slotIndex: number,
     attackInterval: number,
@@ -715,10 +668,6 @@ export class GameHud {
     isFinisher?: boolean
   ) {
     return this.omegaBridge.handleOmegaFighterStrike(slotIndex, attackInterval, isUltimate, beatIndex, isFinisher);
-  }
-
-  public handleRiftBossTap(sx: number, sy: number) {
-    return this.riftBridge.handleRiftBossTap(sx, sy);
   }
 
   public handleRiftFighterStrike(
@@ -770,8 +719,11 @@ export class GameHud {
     this.root.innerHTML =
       this.altarShopUi.renderAltarHud({
         weatherHtml: this.weatherDpsUi.renderWeatherWidget(),
-        audioBtnHtml: this.renderAudioToggleBtn(),
-        currencyRailHtml: this.renderCurrencyRail({}),
+        audioBtnHtml: '',
+        currencyRailHtml: this.renderCurrencyRail({
+          topAlign: true,
+          inlineControlsHtml: this.renderAudioToggleBtn(false),
+        }),
         toastStackHtml: this.renderToastStack(),
       }) + (this.activeModal === 'settings' ? this.renderActiveModal() : '');
     this.bindEvents();
@@ -783,8 +735,11 @@ export class GameHud {
     this.root.innerHTML =
       this.fusionUi.renderFusionWorldHud({
         weatherHtml: this.weatherDpsUi.renderWeatherWidget(),
-        audioBtnHtml: this.renderAudioToggleBtn(),
-        currencyRailHtml: this.renderCurrencyRail({}),
+        audioBtnHtml: '',
+        currencyRailHtml: this.renderCurrencyRail({
+          topAlign: true,
+          inlineControlsHtml: this.renderAudioToggleBtn(false),
+        }),
         toastStackHtml: this.renderToastStack(),
       }) + (this.activeModal === 'settings' ? this.renderActiveModal() : '');
     this.bindEvents();

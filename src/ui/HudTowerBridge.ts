@@ -1,9 +1,12 @@
 import { audio } from '../audio/AudioManager';
-import { getChibiById } from '../game3d/ChibiCatalog';
-import { SceneMode } from '../game3d/MineScene3D';
+import { getChibiById } from '../game/ChibiCatalog';
+import { SceneMode } from '../game/StageContract';
 import { GameState } from '../game/GameState';
 import { fmtInt } from '../game/NumberFormat';
-import { getTowerFloorDef, TowerWaveOreState } from '../game/TowerData';
+import {
+  getTowerFloorDef,
+  TowerWaveOreState,
+} from '../game/TowerData';
 import { cgHappyTime } from '../sdk/crazygames';
 import { ModalKind } from './HudShared';
 import { triggerPerfectStrikeFlash } from './LootVacuumFx';
@@ -22,7 +25,6 @@ export type TowerVisualSyncCallback = (opts: {
 }) => void;
 
 export interface TowerSceneOps {
-  grantSquadUltCharge?: (amount?: number) => void;
 }
 
 export class HudTowerBridge {
@@ -36,7 +38,7 @@ export class HudTowerBridge {
     private readonly pushToast: (text: string) => void,
     private readonly render: () => void,
     private readonly onSyncTowerVisual?: TowerVisualSyncCallback,
-    private readonly towerOps?: TowerSceneOps
+    _towerOps?: TowerSceneOps
   ) {}
 
   public syncTowerSceneVisual(): void {
@@ -153,37 +155,6 @@ export class HudTowerBridge {
     return { dmg: res.dmgDealt, broken: res.rockBroken, isCrit: res.isCrit };
   }
 
-  public handleTowerTargetClick(
-    targetOreIndex: number | null,
-    opts?: { isShieldBreak?: boolean }
-  ): { dmg: number; broken?: boolean; isCrit?: boolean; shieldBroken?: boolean; shieldShaved?: boolean } | undefined {
-    if (this.getSceneMode() !== 'tower' || !this.state.towerRun) return undefined;
-    const run = this.state.towerRun;
-    if (targetOreIndex === null && opts?.isShieldBreak && run.isBossWave && (run.bossInvulLeft ?? 0) > 0) {
-      const shieldRes = this.state.hitTowerBossShieldSweetSpot();
-      if (shieldRes.hit) {
-        audio.playCrystalChord('perfect');
-        triggerPerfectStrikeFlash();
-        this.towerOps?.grantSquadUltCharge?.(1);
-        if (shieldRes.shieldBroken) {
-          this.pushToast('⚡ SHIELD SHATTERED! Boss EXPOSED (+50% DMG for 4s)!');
-        } else {
-          this.pushToast('⚡ SHIELD CRACKED! -2.5s Boss Shield & +1 Squad Ult!');
-        }
-        this.syncTowerSceneVisual();
-        this.towerUi.updateLiveValues(this.root);
-        return { dmg: 0, shieldBroken: shieldRes.shieldBroken, shieldShaved: true };
-      }
-    }
-    const res = this.state.tapTowerTarget(targetOreIndex);
-    if (res.dmgDealt > 0) {
-      audio.playOreHit(true, Boolean(res.isCrit));
-    } else if (run.isBossWave && (run.bossInvulLeft ?? 0) > 0 && !run.pendingBlessings) {
-      audio.playSfx('ui-error', { volume: 0.25, cooldownMs: 320, bucket: 'shield-block' });
-    }
-    return this.handleTowerHitResolution(res);
-  }
-
   public handleTowerFighterStrike(
     slotIndex: number,
     targetOreIndex: number | null,
@@ -200,9 +171,5 @@ export class HudTowerBridge {
       }
     }
     return this.handleTowerHitResolution(res);
-  }
-
-  public handleTowerMonolithClick(): { dmg: number } | undefined {
-    return this.handleTowerTargetClick(null);
   }
 }

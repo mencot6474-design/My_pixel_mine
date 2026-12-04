@@ -18,7 +18,6 @@ import {
 } from '../src/game/TowerData';
 import { computeBulkUpgradePlan, getPlotStatUpgradeCost } from '../src/game/UpgradeBulkHelper';
 import { ALL_INDEX_TABS, getIndexTabEntryIds } from '../src/game/IndexRewardsDomain';
-import { rollTapCriticalDamage, TAP_CRIT_MULT } from '../src/game3d/MineScene3D';
 import {
   getEffectiveChibiBaseDps,
   getLatestWorldScaleAnchor,
@@ -50,7 +49,7 @@ import {
   OMEGA_KEY_REGEN_MS,
   OMEGA_MAX_KEYS,
 } from '../src/game/OmegaData';
-import { CHIBI_CATALOG, getChibiById } from '../src/game3d/ChibiCatalog';
+import { CHIBI_CATALOG, getChibiById } from '../src/game/ChibiCatalog';
 import { GameState, getChibiUpgradeCostMult } from '../src/game/GameState';
 import {
   createEmptyResearchLevels,
@@ -73,14 +72,10 @@ import {
 } from '../src/game/BountiesDomain';
 import {
   chargeOverclockDomain,
-  consumeOverclockEncoreUltDomain,
   createInitialOverclockState,
   extendOverclockDomain,
-  finishOverclockEncoreDomain,
   getOverclockSnapshotDomain,
-  getOverclockUltChargeReq,
   OVERCLOCK_DURATION_SEC,
-  OVERCLOCK_HYPER_ENCORE_ULTS,
   OVERCLOCK_MAX_DURATION_SEC,
   OVERCLOCK_TIER1_CHARGE_MULT,
   OVERCLOCK_TIER2_CHARGE_MULT,
@@ -514,6 +509,11 @@ describe('Tahap C GameState Domain Modules', () => {
       expect(firstCrack.shieldBroken).toBe(false);
       expect(firstCrack.remainingShieldSec).toBeCloseTo(2.5, 5);
 
+      const tapChip = hitTowerBossShieldSweetSpotDomain(state, () => {}, 0.35);
+      expect(tapChip.hit).toBe(true);
+      expect(tapChip.shieldBroken).toBe(false);
+      expect(tapChip.remainingShieldSec).toBeCloseTo(2.5 - 0.35, 5);
+
       const shatter = hitTowerBossShieldSweetSpotDomain(state);
       expect(shatter.hit).toBe(true);
       expect(shatter.shieldBroken).toBe(true);
@@ -730,9 +730,9 @@ describe('Tahap C GameState Domain Modules', () => {
       state.others['ore-elixir-1'] = 2;
       expect(useGemPotionDomain(state, 'ore-elixir-1', 50_000)).toBe(true);
       const firstExpiry = state.activeBoosts['ore-elixir-1'];
-      expect(firstExpiry).toBeGreaterThan(50_000);
+      expect(firstExpiry).toBe(50_000 + 180_000);
       expect(useGemPotionDomain(state, 'ore-elixir-1', 55_000)).toBe(true);
-      expect(state.activeBoosts['ore-elixir-1']).toBe(firstExpiry + (firstExpiry - 50_000));
+      expect(state.activeBoosts['ore-elixir-1']).toBe(firstExpiry + 180_000);
       expect(useGemPotionDomain(state, 'ore-elixir-1', 60_000)).toBe(false);
 
       state.weatherExpiresAt = 100_000;
@@ -888,7 +888,7 @@ describe('Tahap C GameState Domain Modules', () => {
   });
 
   describe('OverclockDomain', () => {
-    it('charges, decays after idle delay, auto-activates at 100% for 15s, and boosts tap/drop multipliers', () => {
+    it('charges, decays after idle delay, auto-activates at 100% for 15s, and boosts Chibi DMG & drop multipliers without tap buff', () => {
       const oc = createInitialOverclockState();
       let now = 10_000;
 
@@ -912,13 +912,11 @@ describe('Tahap C GameState Domain Modules', () => {
       // Verify GameState multipliers boost while active and return to normal after expiry
       const state = new GameState();
       state.equipBestMiners();
-      const baseTap = state.getTapDamage();
       const baseDrop = state.getTotalOreDropMult();
       const baseUnitDmg = state.getPlotUnitStats(0, now)?.dmg ?? 0;
 
       expect(state.chargeOverclock(100, now)).toBe(true);
       expect(state.isOverclockActive(now + 1000)).toBe(true);
-      expect(state.getTapDamage(now + 1000)).toBe(baseTap * 2);
       expect(state.getTotalOreDropMult(now + 1000)).toBeCloseTo(baseDrop * 1.5, 6);
       const ocUnitDmg = state.getPlotUnitStats(0, now + 1000)?.dmg ?? 0;
       expect(ocUnitDmg).toBeGreaterThan(baseUnitDmg);
@@ -927,7 +925,6 @@ describe('Tahap C GameState Domain Modules', () => {
       // Expires after 15s
       state.stepOverclock(now + OVERCLOCK_DURATION_SEC * 1000 + 100);
       expect(state.isOverclockActive(now + OVERCLOCK_DURATION_SEC * 1000 + 100)).toBe(false);
-      expect(state.getTapDamage(now + OVERCLOCK_DURATION_SEC * 1000 + 100)).toBe(baseTap);
       expect(state.getPlotUnitStats(0, now + OVERCLOCK_DURATION_SEC * 1000 + 100)?.dmg).toBe(baseUnitDmg);
     });
 
@@ -950,11 +947,10 @@ describe('Tahap C GameState Domain Modules', () => {
       const snap2 = getOverclockSnapshotDomain(oc, t0 + 3_000);
       expect(snap2.chibiDmgMult).toBe(2.5);
       expect(snap2.speedMult).toBe(1);
-      expect(snap2.tapMult).toBe(2.75);
       expect(snap2.dropMult).toBe(2.0);
       expect(snap2.critChance).toBe(0.4);
 
-      // Advance to Tier 3 (HYPER FEVER) & verify remaining time cap (25s) + 5-Ult Encore init
+      // Advance to Tier 3 (HYPER FEVER) & verify remaining time cap (25s)
       const t3Ext = extendOverclockDomain(oc, 20, true, t0 + 3_500);
       expect(t3Ext.tierUp).toBe(true);
       expect(t3Ext.tier).toBe(3);
@@ -962,39 +958,27 @@ describe('Tahap C GameState Domain Modules', () => {
       expect(snap3.remainingSec).toBeCloseTo(OVERCLOCK_MAX_DURATION_SEC, 2);
       expect(snap3.chibiDmgMult).toBe(3.0);
       expect(snap3.speedMult).toBe(1);
-      expect(snap3.tapMult).toBe(3.5);
       expect(snap3.dropMult).toBe(2.5);
       expect(snap3.critChance).toBe(0.5);
-      expect(snap3.encoreTotal).toBe(OVERCLOCK_HYPER_ENCORE_ULTS);
-      expect(snap3.encoreRemaining).toBe(OVERCLOCK_HYPER_ENCORE_ULTS);
-      expect(snap3.encoreCompleted).toBe(0);
-      expect(getOverclockUltChargeReq(0)).toBe(5);
-      expect(getOverclockUltChargeReq(1)).toBe(4);
-      expect(getOverclockUltChargeReq(2)).toBe(3);
-      expect(getOverclockUltChargeReq(3)).toBe(1);
 
-      // Consume 5 Hyper Encore Ults then finish Encore -> immediate reset to 0%
-      for (let i = 1; i <= 5; i++) {
-        const res = consumeOverclockEncoreUltDomain(oc, t0 + 4_000 + i * 1000);
-        expect(res.completed).toBe(i);
-        expect(res.remaining).toBe(5 - i);
-      }
-      expect(finishOverclockEncoreDomain(oc, t0 + 10_000)).toBe(true);
-      const resetSnap = getOverclockSnapshotDomain(oc, t0 + 10_000);
+      // Step out past expiry -> resets cleanly back to inactive Lv.0
+      expect(stepOverclockDomain(oc, t0 + 40_000)).toBe(true);
+      const resetSnap = getOverclockSnapshotDomain(oc, t0 + 40_000);
       expect(resetSnap.active).toBe(false);
       expect(resetSnap.tier).toBe(0);
       expect(resetSnap.chargePct).toBe(0);
-      expect(resetSnap.encoreTotal).toBe(0);
 
       // GameState pit event & expiry reset tier back to 1
       const state = new GameState();
-      const baseTap = state.getTapDamage();
       const baseDrop = state.getTotalOreDropMult();
+      const baseUnitDmg = state.getPlotUnitStats(0, t0)?.dmg ?? 0;
       expect(state.chargeOverclock(100, t0)).toBe(true);
       const pitExt = state.onPitEventBroken(t0 + 1_000);
       expect(pitExt.tierUp).toBe(true);
       expect(pitExt.tier).toBe(2);
-      expect(state.getTapDamage(t0 + 1_000)).toBe(Math.round(baseTap * 2.75));
+      const t2UnitDmg = state.getPlotUnitStats(0, t0 + 1_000)?.dmg ?? 0;
+      expect(t2UnitDmg).toBeGreaterThan(baseUnitDmg * 2);
+      expect(Math.abs(t2UnitDmg - baseUnitDmg * 2.5)).toBeLessThanOrEqual(2);
       expect(state.getTotalOreDropMult(t0 + 1_000)).toBeCloseTo(baseDrop * 2.0, 6);
 
       // After expiry, tier resets to 0 (inactive) and next trigger starts at Tier 1
@@ -1003,13 +987,12 @@ describe('Tahap C GameState Domain Modules', () => {
       expect(state.chargeOverclock(100, t0 + 31_000)).toBe(true);
       expect(state.getOverclockTier(t0 + 31_000)).toBe(1);
 
-      // GameState consumeOverclockEncoreUlt + finishOverclockEncore wrappers
+      // Extending Lv.1 -> Lv.2 -> Lv.3 reaches Tier 3 then expires normally by timer
       state.extendOverclock(5, true, t0 + 31_500);
       state.extendOverclock(5, true, t0 + 32_000);
       expect(state.getOverclockTier(t0 + 32_000)).toBe(3);
-      expect(state.consumeOverclockEncoreUlt(t0 + 32_500).remaining).toBe(4);
-      expect(state.finishOverclockEncore(t0 + 33_000)).toBe(true);
-      expect(state.isOverclockActive(t0 + 33_000)).toBe(false);
+      state.stepOverclock(t0 + 60_000);
+      expect(state.isOverclockActive(t0 + 60_000)).toBe(false);
     });
 
     it('fills active Lv.1 & Lv.2 bars to 100% via chargeOverclockDomain / ore breaks to auto-promote Lv.1 -> Lv.2 -> Lv.3', () => {
@@ -1032,13 +1015,12 @@ describe('Tahap C GameState Domain Modules', () => {
       expect(snap2.chargePct).toBe(0);
       expect(snap2.remainingSec).toBeCloseTo(18, 2);
 
-      // Crossing 100% in Lv.2 promotes to Lv.3 Hyper Encore (5/5)
+      // Crossing 100% in Lv.2 promotes to Lv.3 Hyper Fever with timer countdown bar
       const fullLv2 = Math.ceil(100 / OVERCLOCK_TIER2_CHARGE_MULT);
       expect(chargeOverclockDomain(oc, fullLv2, t0 + 2_000)).toBe(true);
       const snap3 = getOverclockSnapshotDomain(oc, t0 + 2_000);
       expect(snap3.tier).toBe(3);
-      expect(snap3.encoreTotal).toBe(OVERCLOCK_HYPER_ENCORE_ULTS);
-      expect(snap3.encoreRemaining).toBe(OVERCLOCK_HYPER_ENCORE_ULTS);
+      expect(snap3.chargePct).toBeCloseTo(100, 1);
 
       // Further chargeOverclockDomain calls at Lv.3 return false
       expect(chargeOverclockDomain(oc, 100, t0 + 2_500)).toBe(false);
@@ -1240,16 +1222,34 @@ describe('Tahap C GameState Domain Modules', () => {
     });
   });
 
-  describe('Critical Tap Damage', () => {
-    it('rolls 2.5x critical tap damage at 15% base and 30% during Overclock Fever', () => {
-      const normalHit = rollTapCriticalDamage(100, false, () => 0.2);
-      expect(normalHit).toEqual({ damage: 100, isCrit: false });
+  describe('Core Chibi Mastery & Fever Tempo Research Nodes', () => {
+    it('replaces legacy tap nodes with Swift Surge, Precision Aura, Gem Resonance, Shatter Force, Overclock Dynamo, and Sovereign Might', () => {
+      const coreNodes = getResearchNodesForTree('core');
+      expect(coreNodes.some((n) => (n.effectType as string) === 'tapDamageFlat')).toBe(false);
+      expect(coreNodes.map((n) => n.id)).toContain('core-tempo-1');
+      expect(coreNodes.map((n) => n.id)).toContain('core-crit-1');
+      expect(coreNodes.map((n) => n.id)).toContain('core-gems-1');
+      expect(coreNodes.map((n) => n.id)).toContain('core-critdmg-1');
+      expect(coreNodes.map((n) => n.id)).toContain('core-fever-1');
+      expect(coreNodes.map((n) => n.id)).toContain('core-apex-dmg-1');
 
-      const critHit = rollTapCriticalDamage(100, false, () => 0.1);
-      expect(critHit).toEqual({ damage: Math.round(100 * TAP_CRIT_MULT), isCrit: true });
+      const state = new GameState();
+      state.cash = 1e18;
+      const baseStats = state.getPlotUnitStats(0)!;
+      expect(state.upgradeResearch('core-tempo-1')).toBe(true);
+      expect(state.upgradeResearch('core-crit-1')).toBe(true);
+      expect(state.upgradeResearch('core-gems-1')).toBe(true);
+      expect(state.upgradeResearch('core-critdmg-1')).toBe(true);
+      expect(state.upgradeResearch('core-fever-1')).toBe(true);
+      expect(state.upgradeResearch('core-apex-dmg-1')).toBe(true);
 
-      const overclockCrit = rollTapCriticalDamage(100, true, () => 0.25);
-      expect(overclockCrit).toEqual({ damage: Math.round(100 * TAP_CRIT_MULT), isCrit: true });
+      const buffedStats = state.getPlotUnitStats(0)!;
+      expect(buffedStats.critChance).toBeGreaterThan(baseStats.critChance);
+      expect(buffedStats.critMult).toBeGreaterThan(baseStats.critMult);
+      expect(buffedStats.dmg).toBeGreaterThan(baseStats.dmg);
+      expect(state.getRespawnSpeedMult()).toBeGreaterThan(1);
+      state.chargeOverclock(50, 10_000);
+      expect(state.overclock.charge).toBeCloseTo(50 * 1.15, 4);
     });
   });
 
@@ -1305,13 +1305,13 @@ describe('Tahap C GameState Domain Modules', () => {
       expect(state.getReadyAchievementCount()).toBeGreaterThanOrEqual(1);
 
       const gemsBefore = state.gems;
-      const tapBefore = state.getTapDamage();
+      const dmgBefore = state.getTotalPlotDps();
       const res = state.claimAchievementTier('crit_striker:1');
       expect(res).not.toBeNull();
       expect(res!.gemsGranted).toBe(300);
       expect(state.gems).toBe(gemsBefore + 300);
       expect(state.getAchievementAllDmgBonus()).toBeCloseTo(0.01, 5);
-      expect(state.getTapDamage()).toBeGreaterThanOrEqual(tapBefore);
+      expect(state.getTotalPlotDps()).toBeGreaterThanOrEqual(dmgBefore);
       expect(state.claimAchievementTier('crit_striker:1')).toBeNull();
 
       // Persist via save/load
@@ -1728,8 +1728,8 @@ describe('Tahap C GameState Domain Modules', () => {
       expect(state.startOmegaBoss('crimson-ronin')).toBe(true);
       expect(state.omegaKeys).toBe(OMEGA_MAX_KEYS - 1);
       expect(state.omegaBattle?.timeRemainingSec).toBe(30);
-      const tapNoTier = state.applyOmegaTapDamage(1e10, 0, 1);
-      expect(tapNoTier.newTier).toBe(0);
+      const lowStrike = state.applyOmegaSquadStrike(0, 0.5, () => 0.99);
+      expect(lowStrike.newTier).toBe(0);
       const retreatTier0 = state.retreatOmegaBoss();
       expect(retreatTier0?.tierReached).toBe(0);
       expect(retreatTier0?.coresAwarded).toBe(0);
@@ -1737,9 +1737,15 @@ describe('Tahap C GameState Domain Modules', () => {
 
       // Climbing to Tier 3 on Crimson Ronin grants 3 shared Omega Cores + unclaimed 1st Clear Gems/Dice for Tiers 1..3
       expect(state.startOmegaBoss('crimson-ronin')).toBe(true);
-      const tier3Tap = state.applyOmegaTapDamage(5e25, 0, 1);
-      expect(tier3Tap.newTier).toBe(3);
-      expect(tier3Tap.tierUp).toBe(true);
+      const prevGetPlotStats = state.getPlotUnitStats.bind(state);
+      state.getPlotUnitStats = (slot: number, nowMs?: number, oc?: boolean) => {
+        const base = prevGetPlotStats(slot, nowMs, oc);
+        return base ? { ...base, dmg: 5e25, critChance: 0, critMult: 1 } : null;
+      };
+      const tier3Strike = state.applyOmegaSquadStrike(0, 1, () => 0.99);
+      state.getPlotUnitStats = prevGetPlotStats;
+      expect(tier3Strike.newTier).toBe(3);
+      expect(tier3Strike.tierUp).toBe(true);
       const prog = getOmegaTierProgress('crimson-ronin', 5e25);
       expect(prog.tier).toBe(3);
       expect(prog.cores).toBe(3);
@@ -1758,12 +1764,14 @@ describe('Tahap C GameState Domain Modules', () => {
 
       // Obsidian (2x Cores) & Leviathan (3x Cores) feed the same shared omegaCoreTokens pool
       expect(state.startOmegaBoss('obsidian-sovereign')).toBe(true);
-      expect(state.applyOmegaTapDamage(5e23, 0, 1).newTier).toBe(2); // 4 Cores
+      state.omegaBattle!.damageDealt = 5e23;
+      expect(state.applyOmegaSquadStrike(0, 0.5, () => 0.99).newTier).toBe(2); // 4 Cores
       state.stepOmegaBossTick(30);
       expect(state.omegaCoreTokens).toBe(3 + 4);
 
       expect(state.startOmegaBoss('abyssal-leviathan')).toBe(true);
-      expect(state.applyOmegaTapDamage(1e24, 0, 1).newTier).toBe(2); // 6 Cores
+      state.omegaBattle!.damageDealt = 1e24;
+      expect(state.applyOmegaSquadStrike(0, 0.5, () => 0.99).newTier).toBe(2); // 6 Cores
       state.stepOmegaBossTick(30);
       expect(state.omegaCoreTokens).toBe(3 + 4 + 6);
 
@@ -1942,7 +1950,7 @@ describe('Tahap C GameState Domain Modules', () => {
       expect(getChibiUpgradeCostMult('yukikage-twins', reloaded.unlockedWorlds, reloaded.discovered)).toBe(11);
       expect(reloaded.getPlotUnitStats(0)?.dmgCost).toBe(550);
 
-      // W8 Chrono Seraph on plot: Overclock Tier 1 doubles tap damage cleanly without 4x double-counting
+      // W8 Chrono Seraph on plot: Overclock Tier 1 doubles Chibi damage cleanly
       reloaded.unlockedWorlds = WORLDS.map((w) => w.id);
       reloaded.miners['chrono-seraph'] = 1;
       reloaded.plotMiners[0] = 'chrono-seraph';
@@ -1956,11 +1964,11 @@ describe('Tahap C GameState Domain Modules', () => {
         enchantId: null,
       };
       const now = 5_000_000;
-      const baseTap = reloaded.getTapDamage(now);
+      const baseDmg = reloaded.getPlotUnitStats(0, now)!.dmg;
       expect(reloaded.chargeOverclock(100, now)).toBe(true);
-      const ocTap = reloaded.getTapDamage(now + 1000);
-      expect(ocTap).toBeGreaterThanOrEqual(baseTap * 2 - 1);
-      expect(ocTap).toBeLessThanOrEqual(baseTap * 2 + 1);
+      const ocDmg = reloaded.getPlotUnitStats(0, now + 1000)!.dmg;
+      expect(ocDmg).toBeGreaterThanOrEqual(baseDmg * 2 - 1);
+      expect(ocDmg).toBeLessThanOrEqual(baseDmg * 2 + 1);
 
       // W11-W12 endgame cash (5.4e40+), unlocked worlds, and Rift Tier 12 survive save/reload without clamp
       reloaded.cash = 5.4e40;
@@ -2392,16 +2400,14 @@ describe('Tahap C GameState Domain Modules', () => {
       const surgeStrike = stateSurge.applyRiftSquadStrike(0, 1, false, () => 0.99);
       expect(surgeStrike.dmgDealt).toBe(Math.round(unitDmg * 1.3));
 
-      // 2. mirror-echo: 1.35x on Ult strike
+      // 2. mirror-echo: 1.35x on squad strike
       const stateEcho = new GameState();
       stateEcho.miners['astral-recruit'] = 1;
       stateEcho.equipBestMiners();
       const echoUnitDmg = stateEcho.getPlotUnitStats(0)!.dmg;
       expect(stateEcho.startRiftBattle(mirrorEchoMs)).toBe(true);
-      const echoBase = stateEcho.applyRiftSquadStrike(0, 1, false, () => 0.99);
-      const echoUlt = stateEcho.applyRiftSquadStrike(0, 1, true, () => 0.99);
-      expect(echoBase.dmgDealt).toBe(Math.round(echoUnitDmg));
-      expect(echoUlt.dmgDealt).toBe(Math.round(echoUnitDmg * 1.35));
+      const echoStrike = stateEcho.applyRiftSquadStrike(0, 1, false, () => 0.99);
+      expect(echoStrike.dmgDealt).toBe(Math.round(echoUnitDmg * 1.35));
 
       // 3. hyper-crit: +25% crit chance & 1.5x crit mult (rng = 0.25 triggers crit because base 0.05 + 0.25 = 0.30 > 0.25)
       const stateCrit = new GameState();
@@ -2422,8 +2428,8 @@ describe('Tahap C GameState Domain Modules', () => {
       expect(tick4s.meteorDmg).toBe(4000);
       expect(tick4s.finished).toBe(false);
 
-      // Push damage to Tier 4 (50T) via tap and finish timer
-      stateMeteor.applyRiftTapDamage(50_000_000_000_000, 0, 1, () => 0.99);
+      // Push damage to Tier 4 (50T) via Meteor Storm / Squad burst and finish timer
+      stateMeteor.riftBattle!.damageDealt += 50_000_000_000_000;
       const finishTick = stateMeteor.stepRiftBattleTick(26.0, 1000, meteorStormMs, () => 0.01);
       expect(finishTick.finished).toBe(true);
       expect(finishTick.summary).toMatchObject({
@@ -2447,17 +2453,14 @@ describe('Tahap C GameState Domain Modules', () => {
       expect(reloaded.getRiftWindowSnapshot(meteorStormMs).attemptsRemaining).toBe(2);
     });
 
-    it('isolates Rift squad DPS, squad strikes, and tap damage from Overclock Fever buffs', () => {
+    it('isolates Rift squad DPS and squad strikes from Overclock Fever buffs', () => {
       const state = new GameState();
       state.miners['astral-recruit'] = 1;
       state.equipBestMiners();
       const baseRiftDps = state.getRiftSquadEffectiveDps();
-      const baseTap = state.getTapDamage(Date.now(), false);
 
       state.chargeOverclock(100);
       expect(state.isOverclockActive()).toBe(true);
-      expect(state.getTapDamage()).toBeGreaterThan(baseTap);
-      expect(state.getTapDamage(Date.now(), false)).toBe(baseTap);
       expect(state.getRiftSquadEffectiveDps()).toBe(baseRiftDps);
 
       const baseOpenMs = new Date(2026, 10, 25, 14, 5, 0).getTime();
@@ -2468,7 +2471,13 @@ describe('Tahap C GameState Domain Modules', () => {
       expect(state.startRiftBattle(openMs)).toBe(true);
       const strike = state.applyRiftSquadStrike(0, 1, false, () => 0.99);
       const unboostedUnitDmg = state.getPlotUnitStats(0, Date.now(), false)!.dmg;
-      expect(strike.dmgDealt).toBe(unboostedUnitDmg);
+      const anomalyMult =
+        state.riftBattle?.anomalyId === 'mirror-echo'
+          ? 1.35
+          : state.riftBattle?.anomalyId === 'overclock-surge'
+            ? 1.3
+            : 1;
+      expect(strike.dmgDealt).toBe(Math.max(1, Math.round(unboostedUnitDmg * anomalyMult)));
     });
 
     it('enforces MAX_CHIBI_STACK (100) across drops, chest claims, and saves, and auto-salvages 5-star Chibis to Gems', () => {

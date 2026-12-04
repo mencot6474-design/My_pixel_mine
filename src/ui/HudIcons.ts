@@ -2,11 +2,28 @@ import { assetUrl } from '../game/AssetUrl';
 import { ENCHANTS, GEM_SHOP_ITEMS, ItemRarity, ORES, PICKAXES, WEATHER_ORES } from '../game/GameData';
 import type { ResearchIconKind } from '../game/ResearchData';
 import { WEATHERS, type WeatherId } from '../game/WeatherData';
-import {
-  get3dHudIconUrl,
-  get3dOreIconUrl,
-  Hud3dIconKey,
-} from '../game3d/HudIcon3DRenderer';
+
+export type Hud3dIconKey =
+  | 'shops'
+  | 'shopBasket'
+  | 'hourglass'
+  | 'indexBook'
+  | 'gem'
+  | 'backpack'
+  | 'daily'
+  | 'chest'
+  | 'quest'
+  | 'trade'
+  | 'sparkle'
+  | 'pickaxe'
+  | 'stats'
+  | 'mutation'
+  | 'enchant'
+  | 'lock'
+  | 'other_gems'
+  | 'other_scroll'
+  | 'other_potion'
+  | 'other_charm';
 
 const PICKAXE_ART_IDS = new Set(PICKAXES.map((p) => p.id));
 const POTION_ART_IDS = new Set(GEM_SHOP_ITEMS.map((item) => item.id));
@@ -43,10 +60,6 @@ export function oreIconSvg(
   if (ORE_ART_IDS.has(inferredId)) {
     const artUrl = assetUrl(`/ores/${inferredId}.webp`);
     return `<img class="mam-3d-icon" src="${artUrl}" width="64" height="64" alt="${inferredId}" />`;
-  }
-  const url3d = get3dOreIconUrl(color, secondary, rarity, inferredId);
-  if (url3d) {
-    return `<img class="mam-3d-icon" src="${url3d}" width="64" height="64" alt="ore" />`;
   }
   const uid = idSeed.replace(/[^a-z0-9]/gi, '') || 'ore';
 
@@ -140,16 +153,6 @@ export function oreIconSvg(
 }
 
 export function otherItemSvg(kind: 'scroll' | 'gems' | 'potion' | 'charm', color: string): string {
-  const mapKey: Record<'scroll' | 'gems' | 'potion' | 'charm', Hud3dIconKey> = {
-    gems: 'other_gems',
-    scroll: 'other_scroll',
-    potion: 'other_potion',
-    charm: 'other_charm',
-  };
-  const url3d = get3dHudIconUrl(mapKey[kind]);
-  if (url3d) {
-    return `<img class="mam-3d-icon" src="${url3d}" width="56" height="56" alt="${kind}" />`;
-  }
   if (kind === 'gems') {
     return `<svg viewBox="0 0 64 64" width="60" height="60" aria-hidden="true">
       <polygon points="32,8 50,18 52,42 32,56 12,42 14,18" fill="${color}" stroke="#0f172a" stroke-width="3" stroke-linejoin="round"/>
@@ -243,10 +246,6 @@ export function hudIconHtml(key: keyof typeof HUD_ICONS & Hud3dIconKey, sizePx: 
   if (HUD_ART_KEYS.has(key)) {
     const artUrl = assetUrl(`/hud/${key}.webp`);
     return `<img class="mam-3d-icon" src="${artUrl}" width="${sizePx}" height="${sizePx}" alt="${alt}" />`;
-  }
-  const url3d = get3dHudIconUrl(key);
-  if (url3d) {
-    return `<img class="mam-3d-icon" src="${url3d}" width="${sizePx}" height="${sizePx}" alt="${alt}" />`;
   }
   return HUD_ICONS[key];
 }

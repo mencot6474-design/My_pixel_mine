@@ -1,6 +1,6 @@
 import { audio } from '../audio/AudioManager';
 import { assetUrl } from '../game/AssetUrl';
-import { getChibiById } from '../game3d/ChibiCatalog';
+import { getChibiById } from '../game/ChibiCatalog';
 import { DAILY_LOGIN_REWARDS } from '../game/DailyLoginData';
 import { FUSION_RECIPES } from '../game/FusionData';
 import {

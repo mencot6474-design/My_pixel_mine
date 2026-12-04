@@ -1,6 +1,6 @@
 import { audio } from '../audio/AudioManager';
 import { getWorldById, getWorldIndex, getWorldStarterChibiId, WorldId, WORLDS } from '../game/GameData';
-import { getChibiById } from '../game3d/ChibiCatalog';
+import { getChibiById } from '../game/ChibiCatalog';
 import {
   formatNodeEffectLine,
   getNodeNextCost,

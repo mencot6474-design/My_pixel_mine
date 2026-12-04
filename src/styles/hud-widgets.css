@@ -12,10 +12,7 @@
     border: 2.5px solid #14111d;
     border-radius: 14px;
     box-shadow: none;
-    transition:
-      background 0.25s ease,
-      border-color 0.25s ease,
-      transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+    transition: none;
   }
 
   .mam-fever-shell.is-active {
@@ -65,8 +62,7 @@
     );
     background-size: 24px 24px;
     box-shadow: none;
-    will-change: transform;
-    transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1);
+    transition: none;
   }
 
   .mam-fever-fill::after {
@@ -246,7 +242,7 @@
   .mam-notif-badge {
     border-radius: 9999px;
     box-shadow: none;
-    animation: mamBadgePulse 1.8s ease-in-out infinite;
+    animation: none;
   }
 
   /* =========================================================
@@ -264,12 +260,11 @@
     color: #14111d;
     border: 3px solid #14111d;
     box-shadow: none;
-    transition: transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.14s ease;
+    transition: none;
   }
 
   .mam-dps-pill:hover {
     filter: brightness(1.03);
-    transform: scale(0.97) rotate(-1deg);
   }
 
   .mam-dps-emblem {
@@ -438,7 +433,6 @@
     [data-action="open-achievements"],
     [data-action="open-chest"],
     [data-action="shops-pill"],
-    [data-action="toggle-camera-lock"],
     [data-action="open-settings"],
     [data-action="toggle-audio"],
     [data-action="gems-plus"],

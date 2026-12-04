@@ -1,4 +1,4 @@
-import { OreVariantKey, STAGE_PEDESTAL_COUNT } from '../game3d/MineWorldPalette';
+import { OreVariantKey, STAGE_PEDESTAL_COUNT } from './WorldPalettes';
 import * as Achievements from './AchievementsDomain';
 import type { AchievementClaimResult, AchievementProgressSnapshot, CareerStats } from './AchievementsDomain';
 import * as IndexRewards from './IndexRewardsDomain';
@@ -674,15 +674,6 @@ export class GameState {
     return RiftDom.applyRiftSquadStrikeDomain(this, slotIndex, attackInterval, isUltimate, rng);
   }
 
-  public applyRiftTapDamage(
-    baseTapDmg = this.getTapDamage(Date.now(), false),
-    baseCritChance = 0.15,
-    baseCritMult = 2.5,
-    rng: () => number = Math.random
-  ) {
-    return RiftDom.applyRiftTapDamageDomain(this, baseTapDmg, baseCritChance, baseCritMult, rng);
-  }
-
   public stepRiftBattleTick(
     dtSec: number,
     totalSquadDps = this.getRiftSquadEffectiveDps(),
@@ -723,10 +714,6 @@ export class GameState {
       },
       chibiId
     );
-  }
-
-  public getTapDamage(nowMs = Date.now(), includeOverclock = true): number {
-    return Multipliers.getTapDamageDomain(this, nowMs, includeOverclock);
   }
 
   public getMaxChestCapacity(): number {
@@ -865,10 +852,6 @@ export class GameState {
     return TowerRun.getTowerEffectiveDpsDomain(this);
   }
 
-  public getTowerEffectiveTapDamage(): number {
-    return TowerRun.getTowerEffectiveTapDamageDomain(this);
-  }
-
   public startTowerRun(startFloor = 1, now = Date.now(), rng: () => number = Math.random): boolean {
     return TowerRun.startTowerRunDomain(this, startFloor, now, rng, this.saveHooks);
   }
@@ -902,29 +885,6 @@ export class GameState {
     );
   }
 
-  public tapTowerTarget(targetOreIndex: number | null = null, rng: () => number = Math.random) {
-    return this.applyTowerTargetDamage(targetOreIndex, this.getTowerEffectiveTapDamage(), rng);
-  }
-
-  public tapTowerMonolith(rng: () => number = Math.random): {
-    dmg: number;
-    cleared: boolean;
-    waveCleared: boolean;
-    gemsAwarded: number;
-    diceAwarded: number;
-    milestoneUnlocked: number | null;
-  } {
-    const res = this.tapTowerTarget(null, rng);
-    return {
-      dmg: res.dmgDealt,
-      cleared: res.floorCleared,
-      waveCleared: res.waveCleared,
-      gemsAwarded: res.gemsAwarded,
-      diceAwarded: res.diceAwarded,
-      milestoneUnlocked: res.milestoneUnlocked,
-    };
-  }
-
   public chooseTowerBlessing(blessingId: string, rng: () => number = Math.random): boolean {
     return TowerRun.chooseTowerBlessingDomain(this, blessingId, rng, () => this.emit());
   }
@@ -933,8 +893,8 @@ export class GameState {
     return TowerRun.rerollTowerBlessingsDomain(this, rng, this.saveHooks);
   }
 
-  public hitTowerBossShieldSweetSpot() {
-    return TowerRun.hitTowerBossShieldSweetSpotDomain(this, () => this.emit());
+  public hitTowerBossShieldSweetSpot(shaveSec?: number) {
+    return TowerRun.hitTowerBossShieldSweetSpotDomain(this, () => this.emit(), shaveSec);
   }
 
   public abandonTowerRun(): TowerRunSummary | null {
@@ -962,7 +922,6 @@ export class GameState {
   public startOmegaBoss(bossId: OmegaBossId, now = Date.now()): boolean { return OmegaDom.startOmegaBossDomain(this, bossId, now, this.saveHooks); }
   public stepOmegaBossTick(dtSec: number) { return OmegaDom.stepOmegaBossTickDomain(this, dtSec, () => this.emit()); }
   public applyOmegaSquadStrike(slotIndex: number, attackIntervalSec = 0.85, rng: () => number = Math.random): OmegaStrikeResult { return OmegaDom.applyOmegaSquadStrikeDomain(this, slotIndex, attackIntervalSec, rng); }
-  public applyOmegaTapDamage(baseTapDmg: number, baseCritChance = 0.15, baseCritMult = 2.5, rng: () => number = Math.random): OmegaStrikeResult { return OmegaDom.applyOmegaTapDamageDomain(this, baseTapDmg, baseCritChance, baseCritMult, rng); }
   public retreatOmegaBoss(): OmegaBattleSummary | null { return OmegaDom.retreatOmegaBossDomain(this, () => this.emit()); }
   public clearOmegaSummary(): void { this.omegaLastSummary = null; this.emit(); }
   public unlockOmegaChibi(bossId: OmegaBossId) { return OmegaDom.unlockOmegaChibiDomain(this, bossId, this.saveHooks); }
@@ -1030,7 +989,9 @@ export class GameState {
   public chargeOverclock(amount: number, nowMs = Date.now()): boolean {
     if (this.riftBattle) return this.isOverclockActive(nowMs);
     const wasActive = this.isOverclockActive(nowMs);
-    const mult = this.isReturnRushActive(nowMs) ? 1 + OfflineDom.RETURN_RUSH_FEVER_CHARGE_BONUS : 1;
+    const rushMult = this.isReturnRushActive(nowMs) ? 1 + OfflineDom.RETURN_RUSH_FEVER_CHARGE_BONUS : 1;
+    const researchMult = 1 + this.getActiveResearchBonus('feverChargePct');
+    const mult = rushMult * researchMult;
     const activated = OverclockDom.chargeOverclockDomain(this.overclock, amount * mult, nowMs);
     if (!wasActive && activated) {
       this.careerStats.overclockTriggers += 1;
@@ -1048,20 +1009,6 @@ export class GameState {
 
   public stepOverclock(nowMs = Date.now()): boolean {
     return OverclockDom.stepOverclockDomain(this.overclock, nowMs);
-  }
-
-  public consumeOverclockEncoreUlt(
-    nowMs = Date.now()
-  ): { remaining: number; completed: number; total: number } {
-    return OverclockDom.consumeOverclockEncoreUltDomain(this.overclock, nowMs);
-  }
-
-  public finishOverclockEncore(nowMs = Date.now()): boolean {
-    const finished = OverclockDom.finishOverclockEncoreDomain(this.overclock, nowMs);
-    if (finished) {
-      this.emit();
-    }
-    return finished;
   }
 
   public isOverclockActive(nowMs = Date.now()): boolean { return OverclockDom.isOverclockActiveDomain(this.overclock, nowMs); }

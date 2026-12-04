@@ -1,4 +1,4 @@
-import { getChibiById } from '../game3d/ChibiCatalog';
+import { getChibiById } from '../game/ChibiCatalog';
 import { audio } from '../audio/AudioManager';
 import { CG_ADS_ENABLED, cgRequestRewardedAd } from '../sdk/crazygames';
 import {

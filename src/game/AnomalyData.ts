@@ -1,4 +1,4 @@
-import { getChibiById } from '../game3d/ChibiCatalog';
+import { getChibiById } from './ChibiCatalog';
 
 export const RIFT_PASS_GEM_COST = 500_000;
 export const RIFT_WINDOW_DURATION_MIN = 15;
@@ -135,7 +135,7 @@ export const RIFT_ANOMALIES: readonly RiftAnomalyDef[] = [
     id: 'hyper-crit',
     name: 'Hyper-Crit Rift',
     accentColor: '#fde047',
-    summary: '+25% Crit Chance & 1.5x Crit DMG for Squad & Tap hits.',
+    summary: '+25% Crit Chance & 1.5x Crit DMG for Squad strikes.',
   },
   {
     id: 'meteor-storm',
@@ -147,13 +147,13 @@ export const RIFT_ANOMALIES: readonly RiftAnomalyDef[] = [
     id: 'overclock-surge',
     name: 'Overclock Surge Rift',
     accentColor: '#22d3ee',
-    summary: '+30% Squad Attack Speed & DMG; Ults trigger every 2 hits.',
+    summary: '+30% Squad Attack DMG.',
   },
   {
     id: 'mirror-echo',
     name: 'Mirror Echo Rift',
     accentColor: '#c084fc',
-    summary: 'Chibi Ults trigger a +35% Dimensional Echo Strike.',
+    summary: 'Squad strikes deal +35% Dimensional Echo DMG.',
   },
 ] as const;
 
