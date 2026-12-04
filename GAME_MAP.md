@@ -1,4 +1,4 @@
-# PETA STRUKTUR GAME — My Anime Mine 2D (`my_chibi_mine`)
+# PETA STRUKTUR GAME — Idle Chibi Mine (`my_chibi_mine`)
 
 2D PixiJS v8 chibi mining idle game built with **TypeScript + Vite + PixiJS v8 + Tailwind CSS v4** (`my_chibi_mine`).
 Baca peta ini terlebih dahulu untuk menemukan modul, jumlah baris, dan anchor simbol dengan cepat tanpa membaca file besar dari awal hingga akhir.
