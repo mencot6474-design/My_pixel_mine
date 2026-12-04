@@ -2460,7 +2460,11 @@ describe('Tahap C GameState Domain Modules', () => {
       expect(state.getTapDamage(Date.now(), false)).toBe(baseTap);
       expect(state.getRiftSquadEffectiveDps()).toBe(baseRiftDps);
 
-      const openMs = new Date(2026, 10, 25, 14, 5, 0).getTime();
+      const baseOpenMs = new Date(2026, 10, 25, 14, 5, 0).getTime();
+      const openMs =
+        Array.from({ length: 4 }, (_, h) => baseOpenMs + h * 3_600_000).find(
+          (ms) => Math.floor(ms / 3_600_000) % 4 === 3
+        ) ?? baseOpenMs;
       expect(state.startRiftBattle(openMs)).toBe(true);
       const strike = state.applyRiftSquadStrike(0, 1, false, () => 0.99);
       const unboostedUnitDmg = state.getPlotUnitStats(0, Date.now(), false)!.dmg;
